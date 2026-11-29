@@ -1,28 +1,28 @@
 import SwiftUI
 
-/// Control size tiers shared across Kairo buttons, switches, and segmented tabs.
+/// Control size tiers mapped directly to `LayoutTokens.Controls`.
 public enum KairoButtonSize: Hashable, Sendable {
     case regular
     case compact
 
     public var height: CGFloat {
         switch self {
-        case .regular: SizeTokens.controlHeight
-        case .compact: SizeTokens.controlHeightCompact
+        case .regular: LayoutTokens.Controls.regularHeight
+        case .compact: LayoutTokens.Controls.compactHeight
         }
     }
 
     public var horizontalPadding: CGFloat {
         switch self {
-        case .regular: SpacingTokens.controlHorizontal
-        case .compact: SpacingTokens.controlHorizontalCompact
+        case .regular: SpacingTokens.Control.horizontalPadding
+        case .compact: SpacingTokens.Control.horizontalPaddingCompact
         }
     }
 
     public var iconSize: CGFloat {
         switch self {
-        case .regular: SizeTokens.iconMd
-        case .compact: SizeTokens.iconSm
+        case .regular: LayoutTokens.Controls.regularIconSize
+        case .compact: LayoutTokens.Controls.compactIconSize
         }
     }
 

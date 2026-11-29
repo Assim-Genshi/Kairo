@@ -1,19 +1,34 @@
 import CoreFoundation
 
-/// Spacing and padding tokens for consistent layout rhythm.
+/// Single padding, gap, and margin scale (`xxs`...`huge`) plus semantic aliases.
 public enum SpacingTokens {
     public static let xxs: CGFloat = 2
     public static let xs: CGFloat = 4
-    public static let sm: CGFloat = 6
-    public static let md: CGFloat = 10
-    public static let lg: CGFloat = 14
-    public static let xl: CGFloat = 20
+    public static let sm: CGFloat = 8
+    public static let md: CGFloat = 12
+    public static let lg: CGFloat = 16
+    public static let xl: CGFloat = 24
+    public static let xxl: CGFloat = 34
+    public static let huge: CGFloat = 44
 
-    // MARK: - Semantic Aliases
+    public enum Screen {
+        public static let toolbarBottomOffset: CGFloat = xxl
+        public static let windowMargin: CGFloat = xl
+        public static let shadowCanvasPadding: CGFloat = xxl
+    }
 
-    public static let iconGap: CGFloat = sm
-    public static let controlHorizontal: CGFloat = 12
-    public static let controlHorizontalCompact: CGFloat = 10
-    public static let segmentInset: CGFloat = 3
-    public static let segmentSpacing: CGFloat = 2
+    public enum Control {
+        public static let horizontalPadding: CGFloat = sm
+        public static let horizontalPaddingCompact: CGFloat = md
+        public static let iconGap: CGFloat = sm
+        public static let containerInset: CGFloat = xxs
+        public static let containerItemGap: CGFloat = xxs
+        public static let toolbarPadding: CGFloat = sm
+    }
+
+    public enum Stack {
+        public static let tight: CGFloat = sm
+        public static let regular: CGFloat = md
+        public static let relaxed: CGFloat = lg
+    }
 }

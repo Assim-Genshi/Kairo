@@ -11,11 +11,29 @@ final class KairoDesignSystemTests: XCTestCase {
         }
     }
 
-    func testTokenSanity() {
-        XCTAssertGreaterThan(RadiusTokens.control, 0)
-        XCTAssertGreaterThan(SizeTokens.controlHeight, SizeTokens.controlHeightCompact)
-        XCTAssertGreaterThan(SizeTokens.iconMd, SizeTokens.iconSm)
-        XCTAssertGreaterThan(SpacingTokens.controlHorizontal, SpacingTokens.iconGap)
+    func testConcentricRadiusMathAndHairlineBorder() {
+        XCTAssertEqual(BorderTokens.hairlineBorder, 0.5)
+        XCTAssertEqual(
+            LayoutTokens.SegmentedTabs.itemRadius,
+            LayoutTokens.SegmentedTabs.containerRadius - LayoutTokens.SegmentedTabs.containerInset
+        )
+        XCTAssertEqual(
+            RadiusTokens.controlContainerItem,
+            RadiusTokens.controlContainer - SpacingTokens.Control.containerInset
+        )
+        XCTAssertEqual(
+            RadiusTokens.toolbar,
+            RadiusTokens.control + SpacingTokens.Control.toolbarPadding
+        )
+        XCTAssertEqual(AnimationTokens.fast, 0.15)
+        XCTAssertEqual(AnimationTokens.defaultColorTransitionDuration, 0.30)
+        XCTAssertEqual(AnimationTokens.tabSelectionDuration, 0.30)
+        XCTAssertEqual(
+            LayoutTokens.Controls.embeddedItemHeight(for: LayoutTokens.Controls.regularHeight),
+            LayoutTokens.Controls.regularHeight - (SpacingTokens.Control.containerInset * 2)
+        )
+        XCTAssertEqual(LayoutTokens.Handle.columns * LayoutTokens.Handle.rows, 6)
+        XCTAssertGreaterThan(LayoutTokens.Controls.regularHeight, LayoutTokens.Controls.compactHeight)
     }
 
     func testSegmentOptionsExposeStableIdentityAndLabels() {

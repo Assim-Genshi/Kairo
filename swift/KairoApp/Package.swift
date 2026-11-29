@@ -11,6 +11,10 @@ let package = Package(
             name: "KairoDesignSystem",
             targets: ["KairoDesignSystem"]
         ),
+        .library(
+            name: "KairoFeatures",
+            targets: ["KairoFeatures"]
+        ),
         .executable(
             name: "KairoApp",
             targets: ["KairoApp"]
@@ -27,9 +31,18 @@ let package = Package(
                 .process("Resources"),
             ]
         ),
+        .target(
+            name: "KairoFeatures",
+            dependencies: [
+                "KairoDesignSystem",
+                .product(name: "KairoKit", package: "KairoKit"),
+            ],
+            path: "Sources/KairoFeatures"
+        ),
         .executableTarget(
             name: "KairoApp",
             dependencies: [
+                "KairoFeatures",
                 "KairoDesignSystem",
                 .product(name: "KairoKit", package: "KairoKit"),
             ],
@@ -39,6 +52,11 @@ let package = Package(
             name: "KairoDesignSystemTests",
             dependencies: ["KairoDesignSystem"],
             path: "Tests/KairoDesignSystemTests"
+        ),
+        .testTarget(
+            name: "KairoFeaturesTests",
+            dependencies: ["KairoFeatures", "KairoDesignSystem"],
+            path: "Tests/KairoFeaturesTests"
         ),
     ]
 )

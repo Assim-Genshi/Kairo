@@ -1,0 +1,7 @@
+import CoreFoundation
+
+/// Stroke width tokens only. Border colors are theme roles in `ColorTokens`.
+public enum BorderTokens {
+    /// Main application border width used everywhere a border is drawn.
+    public static let hairlineBorder: CGFloat = 0.5
+}

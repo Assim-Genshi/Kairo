@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Multi-option segmented tab control for switching between mutually exclusive modes
-/// (e.g. Full Screen, Window, Selected Area).
+/// Multi-option segmented tab control whose outer container height matches `LayoutTokens.Controls`,
+/// with inner tab items filling the available height and using concentric radii.
 public struct KairoSegmentedTabs<Value: Hashable & Sendable>: View {
     @Binding private var selection: Value
     private let options: [KairoSegmentOption<Value>]
@@ -21,7 +21,7 @@ public struct KairoSegmentedTabs<Value: Hashable & Sendable>: View {
     }
 
     public var body: some View {
-        HStack(spacing: SpacingTokens.segmentSpacing) {
+        HStack(spacing: LayoutTokens.SegmentedTabs.itemSpacing) {
             ForEach(options) { option in
                 KairoSegmentButton(
                     option: option,
@@ -33,13 +33,10 @@ public struct KairoSegmentedTabs<Value: Hashable & Sendable>: View {
                 }
             }
         }
-        .padding(SpacingTokens.segmentInset)
+        .padding(LayoutTokens.SegmentedTabs.containerInset)
+        .frame(height: size.height)
         .background(ColorTokens.secondary)
-        .clipShape(.rect(cornerRadius: RadiusTokens.segmentContainer))
-        .overlay {
-            RoundedRectangle(cornerRadius: RadiusTokens.segmentContainer)
-                .strokeBorder(ColorTokens.borderSubtle, lineWidth: SizeTokens.borderWidth)
-        }
+        .clipShape(.rect(cornerRadius: LayoutTokens.SegmentedTabs.containerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 
@@ -48,20 +45,21 @@ public struct KairoSegmentedTabs<Value: Hashable & Sendable>: View {
         if reduceMotion {
             selection = value
         } else {
-            withAnimation(MotionTokens.interactiveSpring) {
+            withAnimation(AnimationTokens.tabSelection) {
                 selection = value
             }
         }
     }
 }
 
+#if DEBUG
 #Preview("KairoSegmentedTabs") {
     @Previewable @State var mode = "display"
 
     KairoSegmentedTabs(
         selection: $mode,
         options: [
-            KairoSegmentOption(value: "display", title: "Display", icon: .fullscreen),
+            KairoSegmentOption(value: "display", title: "Full Screen", icon: .fullscreen),
             KairoSegmentOption(value: "window", title: "Window", icon: .appWindowMac),
             KairoSegmentOption(value: "area", title: "Area", icon: .crop),
         ]
@@ -69,3 +67,4 @@ public struct KairoSegmentedTabs<Value: Hashable & Sendable>: View {
     .padding(SpacingTokens.xl)
     .background(ColorTokens.primary)
 }
+#endif

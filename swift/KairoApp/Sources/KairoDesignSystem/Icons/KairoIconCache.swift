@@ -8,6 +8,18 @@ public final class KairoIconCache: @unchecked Sendable {
     private let lock = NSLock()
     private var cache: [KairoIcon: NSImage] = [:]
 
+    /// Resolves the design system's SwiftPM resource bundle from `Contents/Resources` when running
+    /// inside a standalone `.app` bundle, falling back to SwiftPM's `Bundle.module` for CLI/test runs.
+    private static let resourceBundle: Bundle = {
+        let bundleName = "KairoApp_KairoDesignSystem.bundle"
+        if let resourceURL = Bundle.main.resourceURL,
+           let bundle = Bundle(url: resourceURL.appendingPathComponent(bundleName))
+        {
+            return bundle
+        }
+        return Bundle.module
+    }()
+
     private init() {}
 
     /// Loads (or returns cached) template `NSImage` for a bundled Kubai icon.
@@ -19,8 +31,8 @@ public final class KairoIconCache: @unchecked Sendable {
         }
         lock.unlock()
 
-        guard let url = Bundle.module.url(forResource: icon.rawValue, withExtension: "svg", subdirectory: "Icons")
-            ?? Bundle.module.url(forResource: icon.rawValue, withExtension: "svg"),
+        guard let url = Self.resourceBundle.url(forResource: icon.rawValue, withExtension: "svg", subdirectory: "Icons")
+            ?? Self.resourceBundle.url(forResource: icon.rawValue, withExtension: "svg"),
             let image = NSImage(contentsOf: url)
         else {
             return nil

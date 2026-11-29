@@ -2,11 +2,14 @@ import SwiftUI
 
 /// Tokenized button-like toggle style for `KairoSwitch`.
 /// - On state: `ColorTokens.primary` background with `ColorTokens.accentPrimary` text/icon.
-/// - Off state: transparent background (subtle hover wash) with `ColorTokens.contentSecondary` text/icon.
+/// - Off state: no background (hover only changes text/icon color) with `ColorTokens.contentSecondary` text/icon.
+/// Uses solid-color opacity transitions (`targetColor.opacity(isOn ? 1 : 0)`) — never `Color.clear` —
+/// so color changes animate smoothly over 300ms with zero blinking.
 public struct KairoSwitchStyle: ButtonStyle {
     public let isOn: Bool
     public let size: KairoButtonSize
     public let isIconOnly: Bool
+    public let isEmbedded: Bool
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,60 +19,87 @@ public struct KairoSwitchStyle: ButtonStyle {
     public init(
         isOn: Bool,
         size: KairoButtonSize = .regular,
-        isIconOnly: Bool = false
+        isIconOnly: Bool = false,
+        isEmbedded: Bool = false
     ) {
         self.isOn = isOn
         self.size = size
         self.isIconOnly = isIconOnly
+        self.isEmbedded = isEmbedded
     }
 
-    private var foregroundColor: Color {
-        if !isEnabled {
-            return ColorTokens.contentDimmed
-        }
-        if isOn {
-            return isHovered ? ColorTokens.accentSecondary : ColorTokens.accentPrimary
-        }
-        return isHovered ? ColorTokens.contentPrimary : ColorTokens.contentSecondary
+    private var cornerRadius: CGFloat {
+        isEmbedded ? RadiusTokens.controlContainerItem : RadiusTokens.control
     }
 
-    private var backgroundColor: Color {
-        if isOn {
-            return ColorTokens.primary
-        }
-        return isHovered && isEnabled ? ColorTokens.hoverWash : .clear
+    private var itemSide: CGFloat {
+        isEmbedded ? LayoutTokens.Controls.embeddedItemHeight(for: size.height) : size.height
+    }
+
+    private var activeBorderTop: Color {
+        differentiateWithoutColor ? ColorTokens.borderAccent : SolidStyleTokens.reflectionTop
+    }
+
+    private var activeBorderBottom: Color {
+        differentiateWithoutColor ? ColorTokens.borderAccent : ColorTokens.borderPrimary
     }
 
     public func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(size.font)
-            .foregroundStyle(foregroundColor)
-            .frame(
-                minWidth: isIconOnly ? size.height : nil,
-                maxWidth: isIconOnly ? size.height : nil,
-                minHeight: size.height,
-                maxHeight: size.height
-            )
-            .padding(.horizontal, isIconOnly ? 0 : size.horizontalPadding)
-            .background(backgroundColor)
-            .clipShape(.rect(cornerRadius: RadiusTokens.control))
-            .overlay {
-                if isOn {
-                    RoundedRectangle(cornerRadius: RadiusTokens.control)
-                        .strokeBorder(
-                            differentiateWithoutColor ? ColorTokens.accentBorder : ColorTokens.borderSubtle,
-                            lineWidth: SizeTokens.borderWidth
-                        )
-                }
-            }
-            .scaleEffect(configuration.isPressed && !reduceMotion ? MotionTokens.pressScale : 1.0)
-            .opacity(isEnabled ? (configuration.isPressed && reduceMotion ? 0.82 : 1.0) : MotionTokens.disabledOpacity)
-            .contentShape(.rect(cornerRadius: RadiusTokens.control))
-            .onHover { hovering in
-                isHovered = hovering
-            }
-            .animation(reduceMotion ? nil : MotionTokens.quickEase, value: isHovered)
-            .animation(reduceMotion ? nil : MotionTokens.interactiveSpring, value: isOn)
-            .animation(reduceMotion ? nil : MotionTokens.interactiveSpring, value: configuration.isPressed)
+        ZStack {
+            configuration.label
+                .foregroundStyle(isEnabled ? ColorTokens.contentSecondary : ColorTokens.contentDimmed)
+                .opacity(isEnabled && (isOn || isHovered) ? 0.0 : 1.0)
+                .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isOn)
+                .animation(reduceMotion ? nil : AnimationTokens.fastAnimation, value: isHovered)
+
+            configuration.label
+                .foregroundStyle(ColorTokens.contentPrimary)
+                .opacity(isEnabled && !isOn && isHovered ? 1.0 : 0.0)
+                .animation(reduceMotion ? nil : AnimationTokens.fastAnimation, value: isHovered)
+                .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isOn)
+
+            configuration.label
+                .foregroundStyle(ColorTokens.accentPrimary)
+                .opacity(isEnabled && isOn && !isHovered ? 1.0 : 0.0)
+                .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isOn)
+                .animation(reduceMotion ? nil : AnimationTokens.fastAnimation, value: isHovered)
+
+            configuration.label
+                .foregroundStyle(ColorTokens.accentSecondary)
+                .opacity(isEnabled && isOn && isHovered ? 1.0 : 0.0)
+                .animation(reduceMotion ? nil : AnimationTokens.fastAnimation, value: isHovered)
+                .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isOn)
+        }
+        .font(size.font)
+        .padding(.horizontal, isIconOnly ? 0 : size.horizontalPadding)
+        .frame(
+            minWidth: isIconOnly ? itemSide : nil,
+            maxWidth: isIconOnly ? itemSide : nil,
+            minHeight: isEmbedded ? nil : size.height,
+            maxHeight: isEmbedded ? .infinity : size.height
+        )
+        .background {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(ColorTokens.primary.opacity(isOn ? 1.0 : 0.0))
+                .kairoDepthShade(cornerRadius: cornerRadius, isVisible: isOn)
+                .kairoReflectionBorder(
+                    cornerRadius: cornerRadius,
+                    top: activeBorderTop,
+                    bottom: activeBorderBottom,
+                    isVisible: isOn
+                )
+                .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isOn)
+        }
+        .shadow(
+            color: ColorTokens.shadowControl.opacity(isOn ? 1.0 : 0.0),
+            radius: ShadowTokens.controlBlur,
+            y: ShadowTokens.controlOffsetY
+        )
+        .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isOn)
+        .kairoPressFeedback(isPressed: configuration.isPressed)
+        .contentShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+        .onHover { hovering in
+            isHovered = hovering
+        }
     }
 }

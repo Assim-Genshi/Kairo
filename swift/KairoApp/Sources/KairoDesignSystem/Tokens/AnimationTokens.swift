@@ -1,0 +1,22 @@
+import SwiftUI
+
+/// Animation durations, springs, press scales, color transitions, and modal/tooltip timing tokens.
+public enum AnimationTokens {
+    /// Hover tint feedback duration (150ms).
+    public static let fast: Double = 0.15
+
+    /// Standard duration for theme and state color transitions (300ms).
+    public static let defaultColorTransitionDuration: Double = 0.30
+
+    /// Standard duration for tab selection transitions (300ms).
+    public static let tabSelectionDuration: Double = 0.30
+
+    public static let tooltipDelay: Double = 0.45
+    public static let modalDuration: Double = 0.22
+
+    public static let fastAnimation: Animation = .easeOut(duration: fast)
+    public static let colorTransition: Animation = .easeInOut(duration: defaultColorTransitionDuration)
+    public static let tabSelection: Animation = .easeInOut(duration: tabSelectionDuration)
+    public static let interactiveSpring: Animation = .spring(response: 0.30, dampingFraction: 0.86)
+    public static let pressScale: CGFloat = 0.97
+}

@@ -5,7 +5,7 @@ public struct KairoIconView: View {
     public let icon: KairoIcon
     public let size: CGFloat
 
-    public init(_ icon: KairoIcon, size: CGFloat = SizeTokens.iconMd) {
+    public init(_ icon: KairoIcon, size: CGFloat = LayoutTokens.Controls.regularIconSize) {
         self.icon = icon
         self.size = size
     }

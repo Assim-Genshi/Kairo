@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Tokenized `ButtonStyle` for `KairoButton`.
+/// Tokenized metallic `ButtonStyle` (reflection border, depth shade / accent glow) for `KairoButton`.
 public struct KairoButtonStyle: ButtonStyle {
     public let variant: KairoButtonVariant
     public let size: KairoButtonSize
@@ -20,6 +20,34 @@ public struct KairoButtonStyle: ButtonStyle {
         self.isIconOnly = isIconOnly
     }
 
+    private var baseFill: Color {
+        switch variant {
+        case .primary: ColorTokens.accentPrimary
+        case .secondary: ColorTokens.secondary
+        }
+    }
+
+    private var hoverFill: Color {
+        switch variant {
+        case .primary: ColorTokens.accentSecondary
+        case .secondary: ColorTokens.secondaryHover
+        }
+    }
+
+    private var reflectionTop: Color {
+        switch variant {
+        case .primary: SolidStyleTokens.accentReflectionTop
+        case .secondary: SolidStyleTokens.reflectionTop
+        }
+    }
+
+    private var reflectionBottom: Color {
+        switch variant {
+        case .primary: SolidStyleTokens.accentReflectionBottom
+        case .secondary: ColorTokens.borderPrimary
+        }
+    }
+
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(size.font)
@@ -31,21 +59,32 @@ public struct KairoButtonStyle: ButtonStyle {
                 maxHeight: size.height
             )
             .padding(.horizontal, isIconOnly ? 0 : size.horizontalPadding)
-            .background(variant.backgroundStyle(isHovered: isHovered && isEnabled))
-            .clipShape(.rect(cornerRadius: RadiusTokens.control))
-            .overlay {
-                if variant == .secondary {
-                    RoundedRectangle(cornerRadius: RadiusTokens.control)
-                        .strokeBorder(ColorTokens.borderSubtle, lineWidth: SizeTokens.borderWidth)
+            .background {
+                ZStack {
+                    baseFill
+                    hoverFill.opacity(isHovered && isEnabled ? 1.0 : 0.0)
+                    if variant == .primary {
+                        KairoAccentGlow()
+                    }
                 }
             }
-            .scaleEffect(configuration.isPressed && !reduceMotion ? MotionTokens.pressScale : 1.0)
-            .opacity(isEnabled ? (configuration.isPressed && reduceMotion ? 0.82 : 1.0) : MotionTokens.disabledOpacity)
-            .contentShape(.rect(cornerRadius: RadiusTokens.control))
+            .clipShape(.rect(cornerRadius: RadiusTokens.control, style: .continuous))
+            .kairoDepthShade(cornerRadius: RadiusTokens.control, isVisible: variant == .secondary)
+            .kairoReflectionBorder(
+                cornerRadius: RadiusTokens.control,
+                top: reflectionTop,
+                bottom: reflectionBottom
+            )
+            .shadow(
+                color: ColorTokens.shadowControl.opacity(variant == .primary ? 1.0 : 0.0),
+                radius: ShadowTokens.controlBlur,
+                y: ShadowTokens.controlOffsetY
+            )
+            .kairoPressFeedback(isPressed: configuration.isPressed)
+            .contentShape(.rect(cornerRadius: RadiusTokens.control, style: .continuous))
             .onHover { hovering in
                 isHovered = hovering
             }
-            .animation(reduceMotion ? nil : MotionTokens.quickEase, value: isHovered)
-            .animation(reduceMotion ? nil : MotionTokens.interactiveSpring, value: configuration.isPressed)
+            .animation(reduceMotion ? nil : AnimationTokens.fastAnimation, value: isHovered)
     }
 }

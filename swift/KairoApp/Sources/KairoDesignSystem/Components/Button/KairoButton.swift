@@ -47,7 +47,7 @@ public struct KairoButton: View {
 
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: SpacingTokens.iconGap) {
+            HStack(spacing: SpacingTokens.Control.iconGap) {
                 if let icon {
                     KairoIconView(icon, size: size.iconSize)
                 }
@@ -62,8 +62,9 @@ public struct KairoButton: View {
     }
 }
 
+#if DEBUG
 #Preview("KairoButton") {
-    HStack(spacing: SpacingTokens.md) {
+    HStack(spacing: SpacingTokens.Stack.regular) {
         KairoButton("Record", icon: .record, variant: .primary) {}
         KairoButton("Settings", icon: .settings, variant: .secondary) {}
         KairoButton(icon: .record, accessibilityLabel: "Start Recording", variant: .primary) {}
@@ -72,3 +73,4 @@ public struct KairoButton: View {
     .padding(SpacingTokens.xl)
     .background(ColorTokens.primary)
 }
+#endif
