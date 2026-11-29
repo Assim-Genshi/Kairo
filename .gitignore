@@ -1,0 +1,19 @@
+# Rust / Cargo (build output also goes to ~/.cache/cargo-target/kairo)
+/target/
+**/target/
+
+# Generated XCFramework & bindings artifacts (reproducible via scripts/build-core.sh)
+swift/KairoKit/Artifacts/
+swift/KairoKit/Sources/KairoCoreBindings/
+swift/.build/
+swift/KairoKit/.build/
+swift/KairoApp/.build/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+DerivedData/
+
+# macOS & local artifacts
+.DS_Store
+.artifacts/
+dist/
+node_modules/

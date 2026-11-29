@@ -1,0 +1,12 @@
+{
+  "name": "kairo-icons-tooling",
+  "private": true,
+  "type": "module",
+  "description": "Kubai Icons asset tooling for Kairo (SwiftUI macOS)",
+  "scripts": {
+    "export": "node export-icons.mjs"
+  },
+  "dependencies": {
+    "kubai-icons": "^0.18.0"
+  }
+}

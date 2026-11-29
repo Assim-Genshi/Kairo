@@ -1,0 +1,23 @@
+[package]
+name = "kairo-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "UniFFI + C-ABI Metal bridge exposing kairo-engine to Swift/macOS"
+
+[lib]
+name = "kairo_core"
+crate-type = ["staticlib", "rlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi_bindgen.rs"
+
+[dependencies]
+kairo-engine = { path = "../kairo-engine" }
+uniffi = { version = "0.29", features = ["cli"] }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wgpu = "30"
+anyhow = "1.0.104"

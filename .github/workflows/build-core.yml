@@ -1,0 +1,72 @@
+name: Build KairoCore XCFramework
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "core/**"
+      - "scripts/build-core.sh"
+      - "scripts/env.sh"
+      - "swift/KairoKit/**"
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "core/**"
+      - "scripts/build-core.sh"
+      - "swift/KairoKit/**"
+  workflow_dispatch:
+
+jobs:
+  build-xcframework:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust targets
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+
+      - name: Install CMake
+        run: brew install cmake
+
+      - name: Cache Cargo registry & build output
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/cargo-target/kairo
+          key: ${{ runner.os }}-kairo-core-${{ hashFiles('Cargo.toml', 'core/**/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-kairo-core-
+
+      - name: Run Rust workspace tests
+        run: |
+          . scripts/env.sh
+          cargo test --workspace
+
+      - name: Build universal KairoCore.xcframework
+        run: |
+          chmod +x scripts/build-core.sh
+          ./scripts/build-core.sh --universal
+
+      - name: Run KairoKit Swift tests
+        run: swift test --package-path swift/KairoKit
+
+      - name: Package XCFramework archive
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent swift/KairoKit/Artifacts/KairoCore.xcframework dist/KairoCore.xcframework.zip
+          cp swift/KairoKit/Sources/KairoCoreBindings/kairo_core.swift dist/kairo_core.swift
+          shasum -a 256 dist/KairoCore.xcframework.zip > dist/KairoCore.xcframework.zip.sha256
+
+      - name: Upload KairoCore artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: KairoCore-XCFramework
+          path: |
+            dist/KairoCore.xcframework.zip
+            dist/KairoCore.xcframework.zip.sha256
+            dist/kairo_core.swift
