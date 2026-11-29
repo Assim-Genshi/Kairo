@@ -10,6 +10,7 @@ swift/KairoKit/.build/
 swift/KairoApp/.build/
 *.xcodeproj/xcuserdata/
 *.xcworkspace/xcuserdata/
+.swiftpm/
 DerivedData/
 
 # macOS & local artifacts
