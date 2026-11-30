@@ -8,6 +8,6 @@ public enum ShadowTokens {
     /// Blur radius for the soft accent glow at the bottom of the primary button.
     public static let glowBlur: CGFloat = 8
 
-    public static let toolbarBlur: CGFloat = 22
-    public static let toolbarOffsetY: CGFloat = 10
+    public static let toolbarBlur: CGFloat = controlBlur
+    public static let toolbarOffsetY: CGFloat = controlOffsetY
 }

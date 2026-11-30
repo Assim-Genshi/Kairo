@@ -20,6 +20,14 @@ public enum KairoClient {
         refreshDevices()
     }
 
+    public static func pickableWindows() -> [PickableWindowDto] {
+        listPickableWindows()
+    }
+
+    public static func displayFrames() -> [DisplayFrameDto] {
+        listDisplayFrames()
+    }
+
     public static func projects(in dir: String? = nil) -> [ProjectSummaryDto] {
         scanProjects(dir: dir ?? defaultProjectsDirectory)
     }

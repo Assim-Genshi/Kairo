@@ -5,6 +5,8 @@ Documentation for `KairoDesignSystem` (`swift/KairoApp/Sources/KairoDesignSystem
 ## Reference
 
 - [Tokens & Geometry](tokens.md) — color roles, spacing scale, concentric radius math, hairline borders, shadows, typography, and color-opacity animations.
+- [Capture Targets](capture-targets.md) — Full Screen, Window Picker, and Area Picker architecture.
+- [Permissions & Signing](permissions.md) — stable code signing in `build.sh` so macOS TCC grants persist across rebuilds.
 
 ## Components
 
@@ -12,7 +14,9 @@ Documentation for `KairoDesignSystem` (`swift/KairoApp/Sources/KairoDesignSystem
 | --- | --- | --- |
 | `KairoIconView` | Renders bundled Kubai SVG icons as template images | [kairo-icon.md](components/kairo-icon.md) |
 | `KairoButton` | Primary and secondary action buttons (labeled or 1:1 icon-only) | [kairo-button.md](components/kairo-button.md) |
-| `KairoSegmentedTabs` | Multi-option segmented tab switcher (labeled or icon-only) | [kairo-segmented-tabs.md](components/kairo-segmented-tabs.md) |
+| `KairoSegmentedTabs` | Multi-option segmented tab switcher (labeled or icon-only, optional `onReselect`) | [kairo-segmented-tabs.md](components/kairo-segmented-tabs.md) |
 | `KairoSwitch` | Button-styled on/off toggle (standalone or embedded 1:1) | [kairo-switch.md](components/kairo-switch.md) |
+| `KairoHintPill` | Standalone floating pill for inline hints, instructions, and permission actions | [kairo-hint-pill.md](components/kairo-hint-pill.md) |
+| `KairoMenuPill` | Standalone floating menu pill for selecting displays, windows, or options | [kairo-menu-pill.md](components/kairo-menu-pill.md) |
 | `KairoDragHandle` | 2×3 six-dot grip handle for movable floating panels | [kairo-drag-handle.md](components/kairo-drag-handle.md) |
 | `KairoToolbarDivider` | Hairline vertical divider for toolbar groups | [kairo-toolbar-divider.md](components/kairo-toolbar-divider.md) |

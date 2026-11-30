@@ -20,8 +20,10 @@ public struct KairoDragHandle: View {
         .padding(.leading, LayoutTokens.Handle.horizontalPadding)
         .frame(height: LayoutTokens.Controls.regularHeight)
         .contentShape(.rect(cornerRadius: RadiusTokens.xs, style: .continuous))
-        .onHover { hovering in
-            isHovered = hovering
+        .overlay {
+            KairoWindowDragHandleArea { hovering in
+                isHovered = hovering
+            }
         }
         .animation(reduceMotion ? nil : AnimationTokens.fastAnimation, value: isHovered)
         .accessibilityHidden(true)

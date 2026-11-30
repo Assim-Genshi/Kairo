@@ -6,21 +6,21 @@ public enum ColorTokens {
     // MARK: - Surfaces
 
     /// Primary elevated surface (e.g. toolbar shell, active switch fill, primary cards).
-    public static let primary = Color.adaptive(light: 0xFFFFFF, dark: 0x121213)
+    public static let primary = Color.adaptive(light: 0xFFFFFF, dark: 0x1B1B1D)
 
     /// Secondary recessed/control surface (e.g. secondary buttons, segmented track).
-    public static let secondary = Color.adaptive(light: 0xEFEFF4, dark: 0x080809)
+    public static let secondary = Color.adaptive(light: 0xEFEFF4, dark: 0x070708)
 
     // MARK: - Content
 
     /// High-contrast primary foreground for titles and active controls.
-    public static let contentPrimary = Color.adaptive(light: 0x141417, dark: 0xF5F5F7)
+    public static let contentPrimary = Color.adaptive(light: 0x141417, dark: 0xFFFFFF)
 
     /// Medium-contrast foreground for secondary buttons, inactive tabs, and inactive switches.
-    public static let contentSecondary = Color.adaptive(light: 0x575762, dark: 0x949499)
+    public static let contentSecondary = Color.adaptive(light: 0x575762, dark: 0xB2B2B8)
 
     /// Low-contrast dimmed foreground for muted labels, metadata, and disabled states.
-    public static let contentDimmed = Color.adaptive(light: 0x9898A4, dark: 0x555559)
+    public static let contentDimmed = Color.adaptive(light: 0x9898A4, dark: 0x6E6E75)
 
     // MARK: - Accent
 
@@ -37,18 +37,34 @@ public enum ColorTokens {
         light: 0x000000,
         lightOpacity: 0.05,
         dark: 0xFFFFFF,
-        darkOpacity: 0.05
+        darkOpacity: 0.08
     )
 
     /// Subtle hover lift for secondary-filled controls.
-    public static let secondaryHover = Color.adaptive(light: 0xE5E5EC, dark: 0x1A1A1C)
+    public static let secondaryHover = Color.adaptive(light: 0xE5E5EC, dark: 0x262629)
 
     /// Default hairline border theme color.
     public static let borderPrimary = Color.adaptive(
         light: 0x000000,
         lightOpacity: 0.10,
         dark: 0xFFFFFF,
-        darkOpacity: 0.07
+        darkOpacity: 0.14
+    )
+
+    /// Lighter secondary divider line used alongside `borderPrimary` on opaque light/dark surfaces.
+    public static let borderHighlight = Color.adaptive(
+        light: 0x000000,
+        lightOpacity: 0.045,
+        dark: 0xFFFFFF,
+        darkOpacity: 0.36
+    )
+
+    /// Lighter secondary divider line used alongside `borderPrimary` on translucent glass surfaces.
+    public static let borderHighlightTranslucent = Color.adaptive(
+        light: 0xFFFFFF,
+        lightOpacity: 0.80,
+        dark: 0xFFFFFF,
+        darkOpacity: 0.36
     )
 
     /// Accent border role for active/differentiated states.
@@ -59,14 +75,23 @@ public enum ColorTokens {
         light: 0x000000,
         lightOpacity: 0.08,
         dark: 0x000000,
-        darkOpacity: 0.45
+        darkOpacity: 0.55
     )
 
-    /// Shadow color role for floating toolbar panels.
-    public static let shadowToolbar = Color.adaptive(
-        light: 0x000000,
-        lightOpacity: 0.16,
-        dark: 0x000000,
-        darkOpacity: 0.60
-    )
+    /// Shadow color role for floating toolbar panels (matches control/tab shadow).
+    public static let shadowToolbar = shadowControl
+
+    // MARK: - Capture Picker Overlay Roles
+
+    /// Dimmed backdrop rendered outside the active capture selection.
+    public static let pickerDim = Color(hex: 0x000000, opacity: 0.46)
+
+    /// Subtle outline drawn around inactive candidate windows during picking.
+    public static let pickerOutline = Color(hex: 0xFFFFFF, opacity: 0.24)
+
+    /// Accent wash drawn over the currently hovered candidate window.
+    public static let pickerHighlightFill = Color(hex: 0xFB530B, opacity: 0.14)
+
+    /// Crisp framing stroke for the active area selection rectangle.
+    public static let pickerSelectionBorder = Color.white
 }

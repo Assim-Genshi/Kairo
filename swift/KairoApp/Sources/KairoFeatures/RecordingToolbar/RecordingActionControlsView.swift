@@ -4,6 +4,7 @@ import KairoDesignSystem
 /// Secondary Close button followed by the primary Record / Stop action button.
 struct RecordingActionControlsView: View {
     let isRecording: Bool
+    let isStarting: Bool
     let onClose: () -> Void
     let onToggleRecording: () -> Void
 
@@ -22,6 +23,7 @@ struct RecordingActionControlsView: View {
                 variant: .primary,
                 action: onToggleRecording
             )
+            .disabled(isStarting)
         }
     }
 }

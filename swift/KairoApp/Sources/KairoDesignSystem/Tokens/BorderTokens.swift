@@ -4,4 +4,7 @@ import CoreFoundation
 public enum BorderTokens {
     /// Main application border width used everywhere a border is drawn.
     public static let hairlineBorder: CGFloat = 0.5
+
+    /// Width of each line in `KairoToolbarDivider`.
+    public static let dividerLine: CGFloat = 0.5
 }

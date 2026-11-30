@@ -9,6 +9,7 @@ public enum KairoIcon: String, CaseIterable, Hashable, Sendable {
     case camera = "camera"
     case cameraOff = "camera-off"
     case check = "check"
+    case chevronDown = "chevron-down"
     case crop = "crop"
     case download = "download"
     case fullscreen = "fullscreen"

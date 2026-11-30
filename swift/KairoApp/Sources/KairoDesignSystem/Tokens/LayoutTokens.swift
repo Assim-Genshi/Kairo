@@ -56,4 +56,38 @@ public enum LayoutTokens {
     public enum SettingsPanel {
         public static let contentWidth: CGFloat = 340
     }
+
+    public enum HintPill {
+        public static let horizontalPadding: CGFloat = SpacingTokens.md
+        public static let verticalPadding: CGFloat = SpacingTokens.sm
+        public static let cornerRadius: CGFloat = RadiusTokens.control
+        public static let iconSize: CGFloat = Controls.compactIconSize
+        public static let chevronSize: CGFloat = Controls.compactIconSize - SpacingTokens.xs
+        public static let toolbarGap: CGFloat = SpacingTokens.sm
+        public static let maxWidth: CGFloat = 460
+        public static let slotHeight: CGFloat = Controls.compactHeight + (verticalPadding * 2)
+    }
+
+    public enum Picker {
+        public static let hintTopOffset: CGFloat = 56
+        public static let highlightStrokeWidth: CGFloat = 2.5
+        public static let selectionStrokeWidth: CGFloat = 1.5
+        public static let windowOutlineRadius: CGFloat = RadiusTokens.md
+        public static let cornerHandleSize: CGFloat = 10
+        public static let cornerHitRadius: CGFloat = 14
+        public static let minAreaExtent: CGFloat = 16
+        public static let actionBarOffset: CGFloat = SpacingTokens.md
+        public static let labelBadgeOffset: CGFloat = SpacingTokens.sm
+        public static let badgeHorizontalMargin: CGFloat = 80
+        public static let badgeVerticalMargin: CGFloat = 24
+        public static let actionBarHorizontalMargin: CGFloat = 110
+    }
+
+    public enum Cursor {
+        public static let diagonalResizeSize: CGFloat = 18
+        public static let diagonalResizeInset: CGFloat = 3
+        public static let diagonalResizeBarbLength: CGFloat = 5
+        public static let diagonalResizeOutlineWidth: CGFloat = 4.5
+        public static let diagonalResizeFillWidth: CGFloat = 2
+    }
 }

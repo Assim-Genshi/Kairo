@@ -6,18 +6,22 @@ public struct KairoSegmentedTabs<Value: Hashable & Sendable>: View {
     @Binding private var selection: Value
     private let options: [KairoSegmentOption<Value>]
     private let size: KairoButtonSize
+    private let onReselect: ((Value) -> Void)?
 
     @Namespace private var indicatorNamespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.kairoIsTranslucent) private var isTranslucent
 
     public init(
         selection: Binding<Value>,
         options: [KairoSegmentOption<Value>],
-        size: KairoButtonSize = .regular
+        size: KairoButtonSize = .regular,
+        onReselect: ((Value) -> Void)? = nil
     ) {
         self._selection = selection
         self.options = options
         self.size = size
+        self.onReselect = onReselect
     }
 
     public var body: some View {
@@ -41,7 +45,10 @@ public struct KairoSegmentedTabs<Value: Hashable & Sendable>: View {
     }
 
     private func select(_ value: Value) {
-        guard selection != value else { return }
+        if selection == value {
+            onReselect?(value)
+            return
+        }
         if reduceMotion {
             selection = value
         } else {

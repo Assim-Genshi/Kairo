@@ -10,6 +10,11 @@ public struct SettingsView: View {
         self.themeModel = themeModel
     }
 
+    private static let translucentOptions: [KairoSegmentOption<Bool>] = [
+        KairoSegmentOption(value: false, title: SettingsCopy.translucentOff),
+        KairoSegmentOption(value: true, title: SettingsCopy.translucentOn),
+    ]
+
     public var body: some View {
         VStack(alignment: .leading, spacing: SpacingTokens.Stack.relaxed) {
             HStack(spacing: SpacingTokens.Stack.relaxed) {
@@ -24,10 +29,24 @@ public struct SettingsView: View {
                     options: AppTheme.segmentOptions
                 )
             }
+
+            HStack(spacing: SpacingTokens.Stack.relaxed) {
+                Text(SettingsCopy.translucentLabel)
+                    .font(TypographyTokens.controlLabel)
+                    .foregroundStyle(ColorTokens.contentPrimary)
+
+                Spacer(minLength: SpacingTokens.Stack.relaxed)
+
+                KairoSegmentedTabs(
+                    selection: $themeModel.isTranslucent,
+                    options: Self.translucentOptions
+                )
+            }
         }
         .padding(SpacingTokens.Screen.windowMargin)
         .frame(width: LayoutTokens.SettingsPanel.contentWidth)
         .background(ColorTokens.primary.ignoresSafeArea())
+        .kairoTranslucent(themeModel.isTranslucent)
     }
 }
 

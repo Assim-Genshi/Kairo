@@ -34,6 +34,7 @@ final class KairoDesignSystemTests: XCTestCase {
         )
         XCTAssertEqual(LayoutTokens.Handle.columns * LayoutTokens.Handle.rows, 6)
         XCTAssertGreaterThan(LayoutTokens.Controls.regularHeight, LayoutTokens.Controls.compactHeight)
+        XCTAssertEqual(TranslucentStyleTokens.tintValue, 0.5)
     }
 
     func testSegmentOptionsExposeStableIdentityAndLabels() {

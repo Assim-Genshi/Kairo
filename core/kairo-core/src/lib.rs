@@ -85,6 +85,7 @@ pub(crate) fn register_live(session: &Arc<Mutex<LivePreviewSession>>) -> u64 {
     id
 }
 
+pub use api::capture_targets::*;
 pub use api::devices::*;
 pub use api::editor::*;
 pub use api::live_preview::*;

@@ -23,7 +23,7 @@ public enum SpacingTokens {
         public static let iconGap: CGFloat = sm
         public static let containerInset: CGFloat = xxs
         public static let containerItemGap: CGFloat = xxs
-        public static let toolbarPadding: CGFloat = sm
+        public static let toolbarPadding: CGFloat = sm - 2
     }
 
     public enum Stack {

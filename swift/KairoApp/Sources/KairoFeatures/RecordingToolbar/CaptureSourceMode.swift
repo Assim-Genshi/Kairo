@@ -2,7 +2,7 @@ import Foundation
 import KairoDesignSystem
 
 /// Capture mode selectable in the bottom recording toolbar's segmented tabs.
-public enum CaptureSourceMode: String, CaseIterable, Hashable, Sendable {
+public enum CaptureSourceMode: String, CaseIterable, Hashable, Codable, Sendable {
     case fullScreen
     case window
     case area

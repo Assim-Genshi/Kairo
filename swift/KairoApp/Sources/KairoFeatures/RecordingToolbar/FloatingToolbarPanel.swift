@@ -12,7 +12,7 @@ final class FloatingToolbarPanel: NSPanel {
         )
 
         isFloatingPanel = true
-        level = .floating
+        level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         isOpaque = false
         backgroundColor = .clear

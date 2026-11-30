@@ -16,7 +16,7 @@ public enum SolidStyleTokens {
         light: 0x000000,
         lightOpacity: 0.05,
         dark: 0x000000,
-        darkOpacity: 0.35
+        darkOpacity: 0.40
     )
 
     public static let bevelGradientLocations: (start: UnitPoint, end: UnitPoint) = (.top, .bottom)
@@ -28,7 +28,7 @@ public enum SolidStyleTokens {
         light: 0xFFFFFF,
         lightOpacity: 0.60,
         dark: 0xFFFFFF,
-        darkOpacity: 0.15
+        darkOpacity: 0.30
     )
 
     /// Low-opacity top-edge catchlight for accent-filled surfaces (primary button), lightening the accent underneath.

@@ -24,7 +24,7 @@ CONFIG="release"
 UNIVERSAL=0
 REBUILD_CORE=0
 SIGN=1
-SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
+SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
 OPEN_APP=0
 OUTPUT_PATH="$ROOT_DIR/dist/kairo.app"
 
@@ -45,7 +45,7 @@ Options:
   --universal         Build universal binary (arm64 + x86_64, release)
   --rebuild-core      Force rebuilding KairoCore.xcframework via scripts/build-core.sh
   -o, --output PATH   Output .app bundle path (default: dist/kairo.app)
-  --sign IDENTITY     Codesign identity (default: "-" ad-hoc, or $CODESIGN_IDENTITY)
+  --sign IDENTITY     Codesign identity (default: auto-detect Apple Development / Developer ID, or "-" ad-hoc)
   --no-sign           Skip codesigning the .app bundle
   --open              Launch the built .app bundle when finished
   -h, --help          Show this help message
@@ -249,8 +249,27 @@ plutil -lint "$APP_CONTENTS/Info.plist" >/dev/null
 find "$OUTPUT_PATH" -name '.DS_Store' -delete
 
 if [ "$SIGN" -eq 1 ]; then
-    echo "==> Signing $OUTPUT_PATH (identity: $SIGN_IDENTITY)"
-    codesign --force --deep --sign "$SIGN_IDENTITY" "$OUTPUT_PATH"
+    if [ -z "$SIGN_IDENTITY" ]; then
+        SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development|Developer ID Application/ {print $2; exit}' || true)"
+    fi
+    if [ -z "$SIGN_IDENTITY" ]; then
+        SIGN_IDENTITY="-"
+    fi
+
+    ENTITLEMENTS_PATH="$ROOT_DIR/support/entitlements.plist"
+    if [ "$SIGN_IDENTITY" = "-" ]; then
+        echo "==> Signing $OUTPUT_PATH (ad-hoc with stable requirement for $BUNDLE_ID)"
+        codesign --force --sign - --identifier "$BUNDLE_ID" \
+            -r="designated => identifier \"$BUNDLE_ID\"" "$OUTPUT_PATH"
+    else
+        echo "==> Signing $OUTPUT_PATH (identity: $SIGN_IDENTITY)"
+        if [ -f "$ENTITLEMENTS_PATH" ]; then
+            codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" \
+                --entitlements "$ENTITLEMENTS_PATH" "$OUTPUT_PATH"
+        else
+            codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" "$OUTPUT_PATH"
+        fi
+    fi
     codesign --verify --deep --strict "$OUTPUT_PATH"
 fi
 

@@ -59,5 +59,10 @@ final class KairoFeaturesTests: XCTestCase {
 
         let reloaded = ThemeSettingsModel(userDefaults: defaults) { _ in }
         XCTAssertEqual(reloaded.selectedTheme, .dark)
+        XCTAssertFalse(reloaded.isTranslucent)
+
+        reloaded.isTranslucent = true
+        let reloadedTranslucent = ThemeSettingsModel(userDefaults: defaults) { _ in }
+        XCTAssertTrue(reloadedTranslucent.isTranslucent)
     }
 }

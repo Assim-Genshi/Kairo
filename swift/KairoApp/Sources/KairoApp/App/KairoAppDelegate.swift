@@ -16,7 +16,10 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         themeModel.applyTheme()
 
-        toolbarController = RecordingToolbarPanelController(visibilityState: visibilityState)
+        toolbarController = RecordingToolbarPanelController(
+            visibilityState: visibilityState,
+            themeModel: themeModel
+        )
         settingsController = SettingsPanelController(themeModel: themeModel)
         menuBarController = MenuBarController(
             visibilityState: visibilityState,

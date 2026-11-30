@@ -7,12 +7,20 @@ import Observation
 @MainActor
 public final class ThemeSettingsModel {
     public static let storageKey = "kairo.settings.appTheme"
+    public static let translucentStorageKey = "kairo.settings.isTranslucent"
 
     public var selectedTheme: AppTheme {
         didSet {
             guard selectedTheme != oldValue else { return }
             userDefaults.set(selectedTheme.rawValue, forKey: Self.storageKey)
             applyTheme()
+        }
+    }
+
+    public var isTranslucent: Bool {
+        didSet {
+            guard isTranslucent != oldValue else { return }
+            userDefaults.set(isTranslucent, forKey: Self.translucentStorageKey)
         }
     }
 
@@ -25,6 +33,7 @@ public final class ThemeSettingsModel {
     public init(
         userDefaults: UserDefaults = .standard,
         defaultTheme: AppTheme = .system,
+        defaultTranslucent: Bool = false,
         applyAppearance: ((AppTheme) -> Void)? = nil
     ) {
         self.userDefaults = userDefaults
@@ -38,6 +47,12 @@ public final class ThemeSettingsModel {
             self.selectedTheme = storedTheme
         } else {
             self.selectedTheme = defaultTheme
+        }
+
+        if userDefaults.object(forKey: Self.translucentStorageKey) != nil {
+            self.isTranslucent = userDefaults.bool(forKey: Self.translucentStorageKey)
+        } else {
+            self.isTranslucent = defaultTranslucent
         }
     }
 

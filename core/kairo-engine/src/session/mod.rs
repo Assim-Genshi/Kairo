@@ -9,3 +9,4 @@ pub mod player;
 pub mod preview;
 pub mod settings;
 pub mod voiceover;
+pub mod window_catalog;
