@@ -12,9 +12,11 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
     private var settingsController: SettingsPanelController?
     private var menuBarController: MenuBarController?
     private var editorManager: EditorWindowManager?
+    private let globalShortcutCoordinator = KairoGlobalShortcutCoordinator()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        KairoShortcuts.migrateLegacyANSIDefaultsIfNeeded()
         themeModel.applyTheme()
 
         let editorManager = EditorWindowManager(
@@ -34,6 +36,25 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
             }
         )
         settingsController = SettingsPanelController(themeModel: themeModel)
+        KairoCommandDispatcher.shared.registerAppTarget(
+            KairoAppCommandTarget(
+                toggleToolbar: { [weak self] in
+                    self?.visibilityState.toggle()
+                },
+                openLibrary: { [weak self] in
+                    self?.openLibrary()
+                },
+                openRecording: { [weak self] in
+                    self?.openRecording()
+                },
+                openSettings: { [weak self] in
+                    self?.openSettings()
+                },
+                quit: {
+                    NSApp.terminate(nil)
+                }
+            )
+        )
         menuBarController = MenuBarController(
             visibilityState: visibilityState,
             onOpenLibrary: { [weak self] in
@@ -53,6 +74,15 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
             },
             onQuit: {
                 NSApp.terminate(nil)
+            }
+        )
+
+        globalShortcutCoordinator.start(
+            onToggleRecording: { [weak self] in
+                self?.toolbarController?.toggleRecording()
+            },
+            onToggleRecordingPause: { [weak self] in
+                self?.toolbarController?.togglePause()
             }
         )
     }

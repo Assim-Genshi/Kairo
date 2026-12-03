@@ -15,7 +15,12 @@ public enum AnimationTokens {
     public static let recordingDotBlinkDuration: Double = 0.75
 
     public static let tooltipDelay: Double = 0.45
+    public static let tooltipFadeDuration: Double = fast
+    public static let tooltipPresentationScale: CGFloat = 0.95
+    public static let tooltipPresentationBounce: Double = 0.12
     public static let modalDuration: Double = 0.22
+    public static let trafficLightSlideDuration: Double = 0.34
+    public static let trafficLightSlideBounce: CGFloat = 0.12
 
     public static let fastAnimation: Animation = .easeOut(duration: fast)
     public static let colorTransition: Animation = .easeInOut(duration: defaultColorTransitionDuration)

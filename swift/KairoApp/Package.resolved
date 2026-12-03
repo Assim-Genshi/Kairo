@@ -1,6 +1,15 @@
 {
-  "originHash" : "9a5a3e6c99de86772b2ada66d5d282740fc18e1a7e08851b0093dd477fc0c132",
+  "originHash" : "6e9c70eeabb0d6e2be2c37a66015c24e6b598acf37d9db6c6bdaf5c0a05517b2",
   "pins" : [
+    {
+      "identity" : "keyboardshortcuts",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sindresorhus/KeyboardShortcuts",
+      "state" : {
+        "revision" : "045cf174010beb335fa1d2567d18c057b8787165",
+        "version" : "2.3.0"
+      }
+    },
     {
       "identity" : "kubai-icons-swift",
       "kind" : "remoteSourceControl",

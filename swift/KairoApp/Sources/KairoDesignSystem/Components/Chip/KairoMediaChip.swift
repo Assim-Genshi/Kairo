@@ -37,7 +37,7 @@ public struct KairoMediaChip<Media: View>: View {
         ) { _, _ in
             media()
         }
-        .help(title)
+        .kairoTooltip(title)
     }
 }
 

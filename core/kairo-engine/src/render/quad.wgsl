@@ -11,8 +11,10 @@ const MODE_COMPOSITE: u32 = 5u;
 const MODE_MASK: u32 = 6u;
 const MODE_DIM: u32 = 7u;
 const MODE_FILL: u32 = 8u;
+const MODE_WALLPAPER: u32 = 9u;
 
 const PI: f32 = 3.14159265;
+const TAU: f32 = 6.28318530;
 
 struct Draw {
     // Quad rect in output px (x, y, w, h), before rotation and expansion.
@@ -486,6 +488,55 @@ fn mode_fill(local: vec2<f32>) -> vec4<f32> {
     return premul(vec4<f32>(c.rgb, c.a * cov * d.p0.w));
 }
 
+// Procedural wallpaper: 4 soft colour blobs over a base colour, crossed by
+// 3 translucent "glass" ribbons with crisp edges and a bright top rim, lightly dithered.
+// Layout in Draw:
+// - color: (base.rgb, light_flag)
+// - p0..p3: blob[0..3] (rgb, radius)
+// - stops[0..3]: (bx, by, phase_in_stops0_z, 0.0)
+// - out.xy: target texture (w, h)
+fn mode_wallpaper(local: vec2<f32>) -> vec4<f32> {
+    let w = max(d.out.x, 1.0);
+    let h = max(d.out.y, 1.0);
+    let u = local.x / w;
+    let v = local.y / h;
+    let aspect = w / h;
+
+    var c = d.color.rgb;
+    let blobs = array<vec4<f32>, 4>(d.p0, d.p1, d.p2, d.p3);
+    for (var i = 0; i < 4; i++) {
+        let b = blobs[i];
+        let pos = d.stops[i].xy;
+        let dx = (u - pos.x) * aspect;
+        let dy = v - pos.y;
+        let r = max(b.w, 0.001);
+        let wgt = exp(-(dx * dx + dy * dy) / (r * r) * 2.2);
+        c += (b.rgb - c) * wgt;
+    }
+
+    let glass_tint = select(1.0, 0.0, d.color.a > 0.5);
+    let phase = d.stops[0].z;
+    for (var k = 0; k < 3; k++) {
+        let fk = f32(k);
+        let p = phase + fk * 1.9;
+        let centre = 0.22 + 0.28 * fk
+            + 0.09 * sin(TAU * (0.55 * u + p))
+            + 0.035 * sin(TAU * (1.6 * u + 1.3 * p));
+        let half = 0.055 + 0.025 * sin(TAU * (0.8 * u + 0.7 * p));
+        let inside = clamp(0.5 - (abs(v - centre) - half) * h, 0.0, 1.0);
+        let rim = clamp(1.0 - abs((v - (centre - half)) * h - 2.0) / 2.5, 0.0, 1.0);
+        if inside > 0.0 || rim > 0.0 {
+            c += (vec3<f32>(glass_tint) - c) * (inside * 0.16);
+            c += (vec3<f32>(1.0) - c) * (rim * 0.38);
+        }
+    }
+
+    // Light hash dither against 8-bit banding.
+    let hval = fract(sin(dot(floor(local), vec2<f32>(12.9898, 78.233))) * 43758.5453);
+    c = clamp(c + vec3<f32>((hval - 0.5) * (1.5 / 255.0)), vec3<f32>(0.0), vec3<f32>(1.0));
+    return vec4<f32>(c, 1.0);
+}
+
 @fragment
 fn fs(i: VsOut) -> @location(0) vec4<f32> {
     let mode = u32(d.out.z);
@@ -498,6 +549,7 @@ fn fs(i: VsOut) -> @location(0) vec4<f32> {
         case 6u: { return mode_mask(i.local); }
         case 7u: { return mode_dim(i.local); }
         case 8u: { return mode_fill(i.local); }
+        case 9u: { return mode_wallpaper(i.local); }
         default: { return mode_texture(i.local); }
     }
 }

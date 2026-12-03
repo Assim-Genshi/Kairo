@@ -46,6 +46,9 @@ public struct EditorExportSheetView: View {
         .onChange(of: draft) { _, next in
             model.refreshExportEstimate(for: next)
         }
+        .overlay {
+            KairoTooltipHostView()
+        }
     }
 
     private var header: some View {

@@ -27,3 +27,5 @@ Documentation for `KairoDesignSystem` (`swift/KairoApp/Sources/KairoDesignSystem
 | `KairoToggleRow` | Labeled inspector row with compact capsule toggle switch | [kairo-toggle-row.md](components/kairo-toggle-row.md) |
 | `KairoDragHandle` | 2×3 six-dot grip handle for movable floating panels | [kairo-drag-handle.md](components/kairo-drag-handle.md) |
 | `KairoToolbarDivider` | Hairline vertical divider for toolbar groups | [kairo-toolbar-divider.md](components/kairo-toolbar-divider.md) |
+| `KairoShortcutView` | Tactile keyboard shortcut key caps (`standard` and `compact`) with spoken accessibility labels | [kairo-shortcut.md](components/kairo-shortcut.md) |
+| `KairoTooltipView` | Floating capsule tooltip pairing label text and compact `KairoShortcutView` key caps via `KairoTooltipHostView` | [kairo-tooltip.md](components/kairo-tooltip.md) |

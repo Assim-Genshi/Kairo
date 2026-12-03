@@ -9,35 +9,37 @@ struct RecordingPrimaryButton: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private let command = RecordingToolbarCatalog.command(for: .toggleRecording)
+
     private var isStopPresentation: Bool {
         phase.showsRecordingControls
     }
 
     private var accessibilityTitle: String {
-        isStopPresentation ? "Stop Recording" : "Start Recording"
+        command.resolvedSubtitle(isActive: isStopPresentation)
     }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: SpacingTokens.Control.iconGap) {
                 ZStack {
-                    KairoIconView(.record, size: KairoButtonSize.regular.iconSize)
+                    KairoIconView(command.icon, size: KairoButtonSize.regular.iconSize)
                         .opacity(isStopPresentation ? 0.0 : 1.0)
                         .scaleEffect(isStopPresentation ? 0.72 : 1.0)
 
-                    KairoIconView(.stop, size: KairoButtonSize.regular.iconSize)
+                    KairoIconView(command.alternateIcon ?? .stop, size: KairoButtonSize.regular.iconSize)
                         .opacity(isStopPresentation ? 1.0 : 0.0)
                         .scaleEffect(isStopPresentation ? 1.0 : 0.72)
                 }
 
                 ZStack {
                     if isStopPresentation {
-                        Text("Stop")
+                        Text(command.resolvedTitle(isActive: true))
                             .lineLimit(1)
                             .fixedSize()
                             .transition(.opacity.combined(with: .scale(scale: 0.92)))
                     } else {
-                        Text("Start Recording")
+                        Text(command.resolvedTitle(isActive: false))
                             .lineLimit(1)
                             .fixedSize()
                             .transition(.opacity.combined(with: .scale(scale: 0.92)))
@@ -50,5 +52,6 @@ struct RecordingPrimaryButton: View {
         .animation(reduceMotion ? nil : AnimationTokens.toolbarMorph, value: isStopPresentation)
         .allowsHitTesting(!phase.isStarting)
         .accessibilityLabel(accessibilityTitle)
+        .kairoTooltip(for: command, isActive: isStopPresentation, edge: .top)
     }
 }

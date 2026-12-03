@@ -53,7 +53,9 @@ pub unsafe extern "C" fn kairo_metal_surface_create(ca_metal_layer: *mut c_void,
         Err(_) => return std::ptr::null_mut(),
     };
     let caps = surface.get_capabilities(&gpu.adapter);
-    let alpha_mode = if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::PostMultiplied) {
+    let alpha_mode = if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::Opaque) {
+        wgpu::CompositeAlphaMode::Opaque
+    } else if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::PostMultiplied) {
         wgpu::CompositeAlphaMode::PostMultiplied
     } else {
         caps.alpha_modes.first().copied().unwrap_or(wgpu::CompositeAlphaMode::Auto)

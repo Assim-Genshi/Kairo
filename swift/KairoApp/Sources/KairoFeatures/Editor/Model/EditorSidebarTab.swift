@@ -13,27 +13,27 @@ public enum EditorSidebarTab: String, CaseIterable, Hashable, Identifiable, Send
 
     public var id: String { rawValue }
 
-    public var title: String {
+    public var commandID: KairoCommandID {
         switch self {
-        case .canvas: return "Canvas"
-        case .cursor: return "Cursor"
-        case .camera: return "Camera"
-        case .captions: return "Captions"
-        case .audio: return "Audio"
-        case .shortcuts: return "Keys"
-        case .motion: return "Motion"
+        case .canvas: .inspectorCanvas
+        case .cursor: .inspectorCursor
+        case .camera: .inspectorCamera
+        case .captions: .inspectorCaptions
+        case .audio: .inspectorAudio
+        case .shortcuts: .inspectorShortcuts
+        case .motion: .inspectorMotion
         }
     }
 
+    public var command: KairoCommand {
+        KairoCommandCatalog.command(for: commandID)
+    }
+
+    public var title: String {
+        command.title
+    }
+
     public var icon: KairoIcon {
-        switch self {
-        case .canvas: return .image
-        case .cursor: return .cursor
-        case .camera: return .camera
-        case .captions: return .closedCaption
-        case .audio: return .music
-        case .shortcuts: return .keyboard
-        case .motion: return .wandSparkles
-        }
+        command.icon
     }
 }

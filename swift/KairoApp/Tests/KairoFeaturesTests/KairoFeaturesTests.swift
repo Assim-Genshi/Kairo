@@ -1,4 +1,7 @@
+import SwiftUI
 import XCTest
+import KairoKit
+import KeyboardShortcuts
 @testable import KairoFeatures
 @testable import KairoDesignSystem
 
@@ -69,5 +72,131 @@ final class KairoFeaturesTests: XCTestCase {
         reloadedTranslucent.iconVariant = .solidTint
         let reloadedIconVariant = ThemeSettingsModel(userDefaults: defaults) { _ in }
         XCTAssertEqual(reloadedIconVariant.iconVariant, .solidTint)
+    }
+
+    func testProjectSwitcherMenuLabelFormatting() {
+        let named = ProjectSummaryDto(
+            path: "/tmp/Demo.kairo",
+            name: "Product Demo",
+            modifiedEpochMs: 1_700_000_000_000,
+            durationMs: 65_000
+        )
+        XCTAssertEqual(EditorProjectSwitcherView.menuLabel(for: named), "Product Demo (1m 5s)")
+
+        let unnamed = ProjectSummaryDto(
+            path: "/tmp/FallbackRecording.kairo",
+            name: "   ",
+            modifiedEpochMs: 1_700_000_000_000,
+            durationMs: 12_000
+        )
+        XCTAssertEqual(EditorProjectSwitcherView.menuLabel(for: unnamed), "FallbackRecording (12.0s)")
+    }
+
+    func testCommandCatalogCompletenessAndUniqueness() {
+        let commands = KairoCommandCatalog.all
+        XCTAssertEqual(commands.count, KairoCommandID.allCases.count)
+        XCTAssertEqual(Set(commands.map(\.id)), Set(KairoCommandID.allCases))
+
+        for command in commands {
+            XCTAssertFalse(command.title.isEmpty, "Expected non-empty title for \(command.id.rawValue)")
+            XCTAssertFalse(command.subtitle.isEmpty, "Expected non-empty subtitle for \(command.id.rawValue)")
+            XCTAssertFalse(command.keywords.isEmpty, "Expected search keywords for \(command.id.rawValue)")
+        }
+    }
+
+    func testNoDefaultShortcutCollisionsWithinScope() {
+        var seenByScope: [KairoCommandScope: Set<KeyboardShortcuts.Shortcut>] = [:]
+        var globalShortcuts: Set<KeyboardShortcuts.Shortcut> = []
+
+        for command in KairoCommandCatalog.all {
+            guard let shortcut = command.shortcutName?.defaultShortcut else { continue }
+            if command.scope == .global {
+                XCTAssertTrue(
+                    globalShortcuts.insert(shortcut).inserted,
+                    "Duplicate global default shortcut on \(command.id.rawValue)"
+                )
+            } else {
+                XCTAssertFalse(
+                    globalShortcuts.contains(shortcut),
+                    "Scoped command \(command.id.rawValue) collides with global shortcut"
+                )
+                var scopeSet = seenByScope[command.scope, default: []]
+                XCTAssertTrue(
+                    scopeSet.insert(shortcut).inserted,
+                    "Duplicate default shortcut in scope \(command.scope) on \(command.id.rawValue)"
+                )
+                seenByScope[command.scope] = scopeSet
+            }
+        }
+    }
+
+    func testCommandRegistrySearchAndRecordingIsolation() {
+        let settingsMatches = KairoCommandRegistry.search(query: "preferences")
+        XCTAssertTrue(settingsMatches.contains { $0.id == .windowOpenSettings })
+
+        let privacyMatches = KairoCommandRegistry.search(query: "privacy")
+        XCTAssertTrue(privacyMatches.contains { $0.id == .timelineAddMask })
+
+        let cursorTabMatches = KairoCommandRegistry.search(query: "cursor", category: .inspector)
+        XCTAssertEqual(cursorTabMatches.map(\.id), [.inspectorCursor])
+
+        // Ensure Recording Toolbar items live in their own isolated catalog, not in Command Bar search.
+        let catalogIdentifiers = Set(KairoCommandCatalog.all.map(\.commandIdentifier))
+        let recordingIdentifiers = Set(RecordingToolbarCatalog.all.map(\.commandIdentifier))
+        XCTAssertTrue(catalogIdentifiers.isDisjoint(with: recordingIdentifiers))
+        XCTAssertEqual(RecordingToolbarCatalog.all.count, RecordingToolbarCommandID.allCases.count)
+        XCTAssertEqual(Set(RecordingToolbarCatalog.all.map(\.id)), Set(RecordingToolbarCommandID.allCases))
+    }
+
+    func testCommandDispatcherRoutesAppAndLibraryActions() {
+        let dispatcher = KairoCommandDispatcher()
+        var events: [String] = []
+
+        dispatcher.registerAppTarget(
+            KairoAppCommandTarget(
+                toggleToolbar: { events.append("toggleToolbar") },
+                openLibrary: { events.append("openLibrary") },
+                openRecording: { events.append("openRecording") },
+                openSettings: { events.append("openSettings") },
+                quit: { events.append("quit") }
+            )
+        )
+
+        XCTAssertTrue(dispatcher.dispatch(.appToggleToolbar))
+        XCTAssertTrue(dispatcher.dispatch(.windowOpenLibrary))
+        XCTAssertTrue(dispatcher.dispatch(.windowOpenRecording))
+        XCTAssertTrue(dispatcher.dispatch(.windowOpenSettings))
+        XCTAssertTrue(dispatcher.dispatch(.appQuit))
+        XCTAssertTrue(dispatcher.dispatch(.libraryNewRecording, onNewRecording: { events.append("newRecording") }))
+        XCTAssertFalse(dispatcher.dispatch(.editorUndo, editorModel: nil))
+
+        XCTAssertEqual(
+            events,
+            ["toggleToolbar", "openLibrary", "openRecording", "openSettings", "quit", "newRecording"]
+        )
+    }
+
+    func testLayoutResolvedDefaultShortcutsAndMigration() {
+        let settingsCmd = KairoCommandCatalog.command(for: .windowOpenSettings)
+        XCTAssertEqual(settingsCmd.shortcutName?.defaultShortcut?.displayString, "⌘,")
+        XCTAssertEqual(settingsCmd.shortcutName?.defaultShortcut?.swiftUIKeyEquivalent, KeyEquivalent(","))
+
+        let undoCmd = KairoCommandCatalog.command(for: .editorUndo)
+        XCTAssertEqual(undoCmd.shortcutName?.defaultShortcut?.displayString, "⌘Z")
+        XCTAssertEqual(undoCmd.shortcutName?.defaultShortcut?.swiftUIKeyEquivalent, KeyEquivalent("z"))
+
+        let quitCmd = KairoCommandCatalog.command(for: .appQuit)
+        XCTAssertEqual(quitCmd.shortcutName?.defaultShortcut?.displayString, "⌘Q")
+        XCTAssertEqual(quitCmd.shortcutName?.defaultShortcut?.swiftUIKeyEquivalent, KeyEquivalent("q"))
+
+        let suiteName = "kairo.tests.shortcuts.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Expected isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        KairoShortcuts.migrateLegacyANSIDefaultsIfNeeded(userDefaults: defaults)
+        XCTAssertEqual(defaults.integer(forKey: "kairo.shortcuts.layoutDefaultsVersion"), 2)
     }
 }

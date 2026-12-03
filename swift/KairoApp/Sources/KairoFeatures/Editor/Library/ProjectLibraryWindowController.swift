@@ -2,11 +2,14 @@ import AppKit
 import SwiftUI
 import KairoDesignSystem
 
-/// Owns Kairo's standalone Project Library window (`NSWindow`).
+/// Owns Kairo's standalone Project Library window (`NSWindow`) with the same
+/// borderless transparent title bar, `Lights`-managed traffic lights, and translucent
+/// dotted canvas style as the Editor window.
 @MainActor
 public final class ProjectLibraryWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let model: ProjectLibraryModel
+    private let session: ProjectLibraryWindowSession
 
     public init(
         themeModel: ThemeSettingsModel,
@@ -15,7 +18,9 @@ public final class ProjectLibraryWindowController: NSObject, NSWindowDelegate {
         onStartNewRecording: @escaping () -> Void
     ) {
         let model = ProjectLibraryModel()
+        let session = ProjectLibraryWindowSession()
         self.model = model
+        self.session = session
 
         let rect = NSRect(
             x: 0,
@@ -25,11 +30,16 @@ public final class ProjectLibraryWindowController: NSObject, NSWindowDelegate {
         )
         let window = NSWindow(
             contentRect: rect,
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = "Kairo Library"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.toolbar = nil
+        window.isOpaque = true
+        window.backgroundColor = NSColor(ColorTokens.editorStageBackground)
         window.minSize = NSSize(
             width: LayoutTokens.Editor.libraryMinWidth,
             height: LayoutTokens.Editor.libraryMinHeight
@@ -39,17 +49,21 @@ public final class ProjectLibraryWindowController: NSObject, NSWindowDelegate {
 
         let rootView = ProjectLibraryRootView(
             model: model,
+            session: session,
             themeModel: themeModel,
             onOpenProject: onOpenProject,
             onOpenFromDisk: onOpenFromDisk,
             onStartNewRecording: onStartNewRecording
         )
 
-        window.contentView = NSHostingView(rootView: rootView)
+        let hostingView = NSHostingView(rootView: rootView)
+        hostingView.sizingOptions = []
+        window.contentView = hostingView
         self.window = window
 
         super.init()
         window.delegate = self
+        Lights.keep(window)
     }
 
     public func show() {
@@ -57,8 +71,10 @@ public final class ProjectLibraryWindowController: NSObject, NSWindowDelegate {
         if !window.isVisible {
             window.center()
         }
+        Lights.keep(window)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        Lights.refresh(window)
     }
 
     public func refreshIfVisible() {
@@ -66,10 +82,32 @@ public final class ProjectLibraryWindowController: NSObject, NSWindowDelegate {
             model.refresh()
         }
     }
+
+    public func windowWillEnterFullScreen(_ notification: Notification) {
+        session.isFullScreen = true
+    }
+
+    public func windowDidEnterFullScreen(_ notification: Notification) {
+        session.isFullScreen = true
+    }
+
+    public func windowWillExitFullScreen(_ notification: Notification) {
+        session.isFullScreen = false
+    }
+
+    public func windowDidExitFullScreen(_ notification: Notification) {
+        session.isFullScreen = false
+        Lights.refresh(window)
+    }
+
+    public func windowWillClose(_ notification: Notification) {
+        Lights.release(window)
+    }
 }
 
 private struct ProjectLibraryRootView: View {
     let model: ProjectLibraryModel
+    let session: ProjectLibraryWindowSession
     let themeModel: ThemeSettingsModel
     let onOpenProject: (String) -> Void
     let onOpenFromDisk: () -> Void
@@ -78,10 +116,12 @@ private struct ProjectLibraryRootView: View {
     var body: some View {
         ProjectLibraryView(
             model: model,
+            isFullScreen: session.isFullScreen,
             onOpenProject: onOpenProject,
             onOpenFromDisk: onOpenFromDisk,
             onStartNewRecording: onStartNewRecording
         )
+        .ignoresSafeArea(.container, edges: .top)
         .kairoTranslucent(themeModel.isTranslucent)
         .kairoIconVariant(themeModel.iconVariant)
     }

@@ -16,6 +16,7 @@ public final class ProjectLibraryModel {
     public var errorMessage: String?
 
     @ObservationIgnored private var loadingPaths: Set<String> = []
+    @ObservationIgnored private var thumbnailModifiedMs: [String: UInt64] = [:]
     @ObservationIgnored private let projectsDirectory: String
 
     public init(projectsDirectory: String = KairoClient.defaultProjectsDirectory) {
@@ -48,8 +49,21 @@ public final class ProjectLibraryModel {
             let scanned = KairoClient.projects(in: directory)
             await MainActor.run { [weak self] in
                 guard let self else { return }
+                let stalePaths = scanned.compactMap { item -> String? in
+                    guard let cachedMs = self.thumbnailModifiedMs[item.path],
+                          cachedMs != item.modifiedEpochMs
+                    else {
+                        return nil
+                    }
+                    return item.path
+                }
                 self.projects = scanned
                 self.isLoading = false
+                for path in stalePaths {
+                    self.thumbnails.removeValue(forKey: path)
+                    self.thumbnailModifiedMs.removeValue(forKey: path)
+                    self.loadThumbnailIfNeeded(for: path)
+                }
             }
         }
     }
@@ -57,13 +71,23 @@ public final class ProjectLibraryModel {
     public func loadThumbnailIfNeeded(for path: String) {
         guard thumbnails[path] == nil, !loadingPaths.contains(path) else { return }
         loadingPaths.insert(path)
+        let modifiedMs = projects.first(where: { $0.path == path })?.modifiedEpochMs
+        let previewURL = KairoClient.projectPreviewURL(for: path)
         Task.detached(priority: .utility) {
-            let png = try? KairoClient.projectThumbnailPng(path: path, maxWidth: 480)
+            let bytes: Data?
+            if let stored = try? Data(contentsOf: previewURL), !stored.isEmpty {
+                bytes = stored
+            } else {
+                bytes = try? KairoClient.projectThumbnailPng(path: path, maxWidth: 640)
+            }
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.loadingPaths.remove(path)
-                if let png, let image = NSImage(data: png) {
+                if let bytes, let image = NSImage(data: bytes) {
                     self.thumbnails[path] = image
+                    if let modifiedMs {
+                        self.thumbnailModifiedMs[path] = modifiedMs
+                    }
                 }
             }
         }
@@ -77,6 +101,9 @@ public final class ProjectLibraryModel {
             if let existingThumb = thumbnails.removeValue(forKey: path) {
                 thumbnails[renamedPath] = existingThumb
             }
+            if let modifiedMs = thumbnailModifiedMs.removeValue(forKey: path) {
+                thumbnailModifiedMs[renamedPath] = modifiedMs
+            }
             refresh()
         } catch {
             errorMessage = error.localizedDescription
@@ -87,6 +114,7 @@ public final class ProjectLibraryModel {
         do {
             try KairoClient.deleteProject(at: path)
             thumbnails.removeValue(forKey: path)
+            thumbnailModifiedMs.removeValue(forKey: path)
             projects.removeAll { $0.path == path }
         } catch {
             errorMessage = error.localizedDescription

@@ -42,6 +42,9 @@ public final class EditorWindowManager {
                 packagePath: canonical,
                 isFreshRecording: isFreshRecording,
                 themeModel: themeModel,
+                onSelectProject: { [weak self] editorController, targetPath in
+                    self?.switchProject(in: editorController, to: targetPath)
+                },
                 onOpenLibrary: { [weak self] in
                     self?.showLibrary()
                 },
@@ -50,6 +53,27 @@ public final class EditorWindowManager {
                     self?.libraryController?.refreshIfVisible()
                 }
             )
+            openEditors[canonical] = controller
+            controller.show()
+            libraryController?.refreshIfVisible()
+        } catch {
+            presentOpenError(error, for: canonical)
+        }
+    }
+
+    public func switchProject(in controller: EditorWindowController, to path: String) {
+        let canonical = URL(fileURLWithPath: path).standardizedFileURL.path
+        if controller.packagePath == canonical {
+            return
+        }
+        if let existing = openEditors[canonical], existing !== controller {
+            existing.show()
+            return
+        }
+
+        do {
+            let previousPath = try controller.replaceProject(at: canonical, isFreshRecording: false)
+            openEditors.removeValue(forKey: previousPath)
             openEditors[canonical] = controller
             controller.show()
             libraryController?.refreshIfVisible()

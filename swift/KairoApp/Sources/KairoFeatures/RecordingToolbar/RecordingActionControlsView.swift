@@ -9,11 +9,14 @@ struct RecordingActionControlsView: View {
 
     var body: some View {
         HStack(spacing: SpacingTokens.Stack.tight) {
+            let cancelCommand = RecordingToolbarCatalog.command(for: .cancel)
+
             KairoButton(
-                "Cancel",
+                cancelCommand.title,
                 variant: .secondary,
                 action: onClose
             )
+            .kairoTooltip(for: cancelCommand, edge: .top)
 
             RecordingPrimaryButton(
                 phase: phase,

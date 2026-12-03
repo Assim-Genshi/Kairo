@@ -81,13 +81,8 @@ public enum ColorTokens {
     /// Shadow color role for floating toolbar panels (matches control/tab shadow).
     public static let shadowToolbar = shadowControl
 
-    /// Soft shadow color role for floating workspace island panels.
-    public static let shadowFloatingPanel = Color.adaptive(
-        light: 0x000000,
-        lightOpacity: 0.10,
-        dark: 0x000000,
-        darkOpacity: 0.45
-    )
+    /// Shadow color role for floating workspace island panels (matches toolbar shadow).
+    public static let shadowFloatingPanel = shadowToolbar
 
     // MARK: - Capture Picker Overlay Roles
 
@@ -105,8 +100,16 @@ public enum ColorTokens {
 
     // MARK: - Editor & Timeline Roles
 
-    /// Neutral recessed stage behind the video preview canvas.
-    public static let editorStageBackground = Color.adaptive(light: 0xE6E6EC, dark: 0x0C0C0E)
+    /// Neutral stage behind the video preview canvas and floating editor panels.
+    public static let editorStageBackground = primary
+
+    /// Subtle dot color for the canvas grid background behind the editor and library.
+    public static let canvasDot = Color.adaptive(
+        light: 0x000000,
+        lightOpacity: 0.14,
+        dark: 0xFFFFFF,
+        darkOpacity: 0.14
+    )
 
     /// Subtle elevated card fill used for library cards and timeline headers.
     public static let editorCardSurface = Color.adaptive(light: 0xF7F7FA, dark: 0x161618)

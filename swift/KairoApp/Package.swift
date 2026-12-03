@@ -23,12 +23,14 @@ let package = Package(
     dependencies: [
         .package(path: "../KairoKit"),
         .package(url: "https://github.com/kubai087/kubai-icons-swift", from: "0.21.0"),
+        .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "2.0.0"),
     ],
     targets: [
         .target(
             name: "KairoDesignSystem",
             dependencies: [
                 .product(name: "KubaiIcons", package: "kubai-icons-swift"),
+                .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts"),
             ],
             path: "Sources/KairoDesignSystem",
             resources: [
@@ -40,6 +42,7 @@ let package = Package(
             dependencies: [
                 "KairoDesignSystem",
                 .product(name: "KairoKit", package: "KairoKit"),
+                .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts"),
             ],
             path: "Sources/KairoFeatures"
         ),
@@ -49,6 +52,7 @@ let package = Package(
                 "KairoFeatures",
                 "KairoDesignSystem",
                 .product(name: "KairoKit", package: "KairoKit"),
+                .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts"),
             ],
             path: "Sources/KairoApp"
         ),

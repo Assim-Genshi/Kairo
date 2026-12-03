@@ -46,6 +46,10 @@ public struct ProjectLibraryCardView: View {
     }()
 
     public var body: some View {
+        let outerRadius = LayoutTokens.FloatingPanel.cornerRadius
+        let cardPadding = SpacingTokens.sm
+        let thumbnailRadius = RadiusTokens.concentricInner(outer: outerRadius, padding: cardPadding)
+
         VStack(alignment: .leading, spacing: SpacingTokens.sm) {
             ZStack(alignment: .bottomTrailing) {
                 Group {
@@ -74,9 +78,9 @@ public struct ProjectLibraryCardView: View {
                     .clipShape(.rect(cornerRadius: RadiusTokens.xs, style: .continuous))
                     .padding(SpacingTokens.sm)
             }
-            .clipShape(.rect(cornerRadius: RadiusTokens.sm, style: .continuous))
+            .clipShape(.rect(cornerRadius: thumbnailRadius, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: RadiusTokens.sm, style: .continuous)
+                RoundedRectangle(cornerRadius: thumbnailRadius, style: .continuous)
                     .strokeBorder(ColorTokens.borderPrimary, lineWidth: BorderTokens.hairlineBorder)
             }
 
@@ -129,22 +133,29 @@ public struct ProjectLibraryCardView: View {
                 .accessibilityLabel("Project Actions")
             }
         }
-        .padding(SpacingTokens.sm)
+        .padding(cardPadding)
         .background {
             ZStack {
-                ColorTokens.editorCardSurface
+                ColorTokens.sidebarColor
                 ColorTokens.secondaryHover.opacity(isHovered ? 1.0 : 0.0)
             }
         }
-        .clipShape(.rect(cornerRadius: RadiusTokens.md, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: RadiusTokens.md, style: .continuous)
-                .strokeBorder(
-                    isHovered ? ColorTokens.borderAccent : ColorTokens.borderPrimary,
-                    lineWidth: BorderTokens.hairlineBorder
+        .clipShape(.rect(cornerRadius: outerRadius, style: .continuous))
+        .kairoReflectionBorder(
+            cornerRadius: outerRadius,
+            bottom: isHovered ? ColorTokens.borderAccent : ColorTokens.borderPrimary
+        )
+        .background {
+            RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                .fill(ColorTokens.sidebarColor)
+                .shadow(
+                    color: ColorTokens.shadowFloatingPanel,
+                    radius: ShadowTokens.floatingPanelBlur,
+                    y: ShadowTokens.floatingPanelOffsetY
                 )
+                .allowsHitTesting(false)
         }
-        .contentShape(.rect(cornerRadius: RadiusTokens.md, style: .continuous))
+        .contentShape(.rect(cornerRadius: outerRadius, style: .continuous))
         .onTapGesture {
             guard !isRenaming else { return }
             onOpen()

@@ -1,4 +1,5 @@
 import SwiftUI
+import KairoDesignSystem
 import KairoFeatures
 import KairoKit
 
@@ -10,38 +11,38 @@ struct KairoApp: App {
 
     init() {
         _ = KairoClient.apiVersion
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                KairoShortcuts.migrateLegacyANSIDefaultsIfNeeded()
+            }
+        }
     }
 
     var body: some Scene {
+        let openLibrary = KairoCommandCatalog.command(for: .windowOpenLibrary)
+        let openRecording = KairoCommandCatalog.command(for: .windowOpenRecording)
+        let openSettings = KairoCommandCatalog.command(for: .windowOpenSettings)
+
         Settings {
             EmptyView()
         }
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button(MenuBarOption.openLibrary.title(isToolbarVisible: true)) {
-                    appDelegate.openLibrary()
+                Button(openLibrary.resolvedMenuTitle()) {
+                    KairoCommandDispatcher.shared.dispatch(.windowOpenLibrary)
                 }
-                .keyboardShortcut(
-                    KeyEquivalent(Character(MenuBarOption.openLibrary.keyEquivalent)),
-                    modifiers: .command
-                )
+                .kairoKeyboardShortcut(for: openLibrary.shortcutName)
 
-                Button(MenuBarOption.openRecording.title(isToolbarVisible: true)) {
-                    appDelegate.openRecording()
+                Button(openRecording.resolvedMenuTitle()) {
+                    KairoCommandDispatcher.shared.dispatch(.windowOpenRecording)
                 }
-                .keyboardShortcut(
-                    KeyEquivalent(Character(MenuBarOption.openRecording.keyEquivalent)),
-                    modifiers: .command
-                )
+                .kairoKeyboardShortcut(for: openRecording.shortcutName)
             }
             CommandGroup(replacing: .appSettings) {
-                Button(MenuBarOption.settings.title(isToolbarVisible: true)) {
-                    appDelegate.openSettings()
+                Button(openSettings.resolvedMenuTitle()) {
+                    KairoCommandDispatcher.shared.dispatch(.windowOpenSettings)
                 }
-                .keyboardShortcut(
-                    KeyEquivalent(Character(MenuBarOption.settings.keyEquivalent)),
-                    modifiers: .command
-                )
+                .kairoKeyboardShortcut(for: openSettings.shortcutName)
             }
         }
     }

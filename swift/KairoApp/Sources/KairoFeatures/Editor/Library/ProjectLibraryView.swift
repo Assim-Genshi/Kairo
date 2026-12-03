@@ -5,17 +5,20 @@ import KairoKit
 /// Standalone Project Library view allowing users to browse, search, open, rename, or delete `.kairo` projects.
 public struct ProjectLibraryView: View {
     @Bindable private var model: ProjectLibraryModel
+    private let isFullScreen: Bool
     private let onOpenProject: (String) -> Void
     private let onOpenFromDisk: () -> Void
     private let onStartNewRecording: () -> Void
 
     public init(
         model: ProjectLibraryModel,
+        isFullScreen: Bool = false,
         onOpenProject: @escaping (String) -> Void,
         onOpenFromDisk: @escaping () -> Void,
         onStartNewRecording: @escaping () -> Void
     ) {
         self.model = model
+        self.isFullScreen = isFullScreen
         self.onOpenProject = onOpenProject
         self.onOpenFromDisk = onOpenFromDisk
         self.onStartNewRecording = onStartNewRecording
@@ -27,24 +30,17 @@ public struct ProjectLibraryView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            headerBar
-
-            Rectangle()
-                .fill(ColorTokens.borderPrimary)
-                .frame(height: BorderTokens.hairlineBorder)
+            ProjectLibraryTitleBarView(
+                model: model,
+                isFullScreen: isFullScreen,
+                onOpenFromDisk: onOpenFromDisk,
+                onStartNewRecording: onStartNewRecording
+            )
 
             if let errorMessage = model.errorMessage {
-                HStack(spacing: SpacingTokens.sm) {
-                    KairoIconView(.triangleAlert, size: LayoutTokens.Controls.compactIconSize)
-                        .foregroundStyle(ColorTokens.accentPrimary)
-                    Text(errorMessage)
-                        .font(TypographyTokens.caption)
-                        .foregroundStyle(ColorTokens.contentPrimary)
-                    Spacer()
-                }
-                .padding(.horizontal, SpacingTokens.lg)
-                .padding(.vertical, SpacingTokens.sm)
-                .background(ColorTokens.secondary)
+                KairoHintPill(errorMessage, icon: .triangleAlert, tone: .accent)
+                    .padding(.top, SpacingTokens.xs)
+                    .padding(.horizontal, LayoutTokens.FloatingPanel.outerPadding)
             }
 
             contentArea
@@ -53,47 +49,15 @@ public struct ProjectLibraryView: View {
             minWidth: LayoutTokens.Editor.libraryMinWidth,
             minHeight: LayoutTokens.Editor.libraryMinHeight
         )
-        .background(ColorTokens.primary)
+        .background {
+            KairoCanvasBackground()
+        }
         .onAppear {
             model.refresh()
         }
-    }
-
-    private var headerBar: some View {
-        HStack(spacing: SpacingTokens.sm) {
-            VStack(alignment: .leading, spacing: SpacingTokens.xxs) {
-                Text("Kairo Library")
-                    .font(TypographyTokens.windowTitle)
-                    .foregroundStyle(ColorTokens.contentPrimary)
-                Text("\(model.projects.count) recording\(model.projects.count == 1 ? "" : "s")")
-                    .font(TypographyTokens.caption)
-                    .foregroundStyle(ColorTokens.contentDimmed)
-            }
-
-            Spacer(minLength: SpacingTokens.md)
-
-            TextField("Search recordings…", text: $model.searchQuery)
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 220)
-
-            Picker("Sort", selection: $model.sortOrder) {
-                ForEach(ProjectLibrarySortOrder.allCases, id: \.self) { order in
-                    Text(order.label).tag(order)
-                }
-            }
-            .labelsHidden()
-            .frame(width: 112)
-
-            KairoButton("Open…", icon: .folderOpen, variant: .secondary, size: .compact) {
-                onOpenFromDisk()
-            }
-
-            KairoButton("New Recording", icon: .record, variant: .primary, size: .compact) {
-                onStartNewRecording()
-            }
+        .overlay {
+            KairoTooltipHostView()
         }
-        .padding(.horizontal, SpacingTokens.lg)
-        .padding(.vertical, SpacingTokens.md)
     }
 
     @ViewBuilder
@@ -118,10 +82,18 @@ public struct ProjectLibraryView: View {
                 .multilineTextAlignment(.center)
 
                 HStack(spacing: SpacingTokens.sm) {
-                    KairoButton("Open Recording…", icon: .folderOpen, variant: .secondary, size: .compact) {
+                    let openCommand = KairoCommandCatalog.command(for: .windowOpenRecording)
+                    let newRecordingCommand = KairoCommandCatalog.command(for: .libraryNewRecording)
+
+                    KairoButton(
+                        command: openCommand,
+                        titleOverride: openCommand.resolvedMenuTitle(),
+                        variant: .secondary,
+                        size: .compact
+                    ) {
                         onOpenFromDisk()
                     }
-                    KairoButton("New Recording", icon: .record, variant: .primary, size: .compact) {
+                    KairoButton(command: newRecordingCommand, variant: .primary, size: .compact) {
                         onStartNewRecording()
                     }
                 }

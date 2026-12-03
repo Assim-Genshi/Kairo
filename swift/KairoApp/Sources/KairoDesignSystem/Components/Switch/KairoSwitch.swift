@@ -9,6 +9,8 @@ public struct KairoSwitch: View {
     private let accessibilityTitle: String
     private let size: KairoButtonSize
     private let isEmbedded: Bool
+    private let tooltipCommand: (any KairoCommandDescriptor)?
+    private let tooltipEdge: KairoTooltipEdge
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -28,6 +30,8 @@ public struct KairoSwitch: View {
         self._isOn = isOn
         self.size = size
         self.isEmbedded = isEmbedded
+        self.tooltipCommand = nil
+        self.tooltipEdge = .bottom
     }
 
     /// Creates a 1:1 square icon-only toggle switch with an explicit VoiceOver accessibility label.
@@ -46,6 +50,27 @@ public struct KairoSwitch: View {
         self._isOn = isOn
         self.size = size
         self.isEmbedded = isEmbedded
+        self.tooltipCommand = nil
+        self.tooltipEdge = .bottom
+    }
+
+    /// Creates a 1:1 square icon-only toggle switch backed by a `KairoCommandDescriptor`.
+    public init(
+        iconOnlyCommand command: any KairoCommandDescriptor,
+        isOn: Binding<Bool>,
+        size: KairoButtonSize = .regular,
+        isEmbedded: Bool = false,
+        tooltipEdge: KairoTooltipEdge = .bottom
+    ) {
+        self.title = nil
+        self.icon = command.icon
+        self.offIcon = command.alternateIcon
+        self.accessibilityTitle = command.resolvedTitle(isActive: !isOn.wrappedValue)
+        self._isOn = isOn
+        self.size = size
+        self.isEmbedded = isEmbedded
+        self.tooltipCommand = command
+        self.tooltipEdge = tooltipEdge
     }
 
     private var isIconOnly: Bool {
@@ -53,7 +78,7 @@ public struct KairoSwitch: View {
     }
 
     public var body: some View {
-        Button(action: toggle) {
+        let button = Button(action: toggle) {
             HStack(spacing: SpacingTokens.Control.iconGap) {
                 if let icon {
                     if let offIcon, offIcon != icon {
@@ -77,6 +102,12 @@ public struct KairoSwitch: View {
         .buttonStyle(KairoSwitchStyle(isOn: isOn, size: size, isIconOnly: isIconOnly, isEmbedded: isEmbedded))
         .accessibilityLabel(accessibilityTitle)
         .accessibilityValue(isOn ? "On" : "Off")
+
+        if let tooltipCommand {
+            button.kairoTooltip(for: tooltipCommand, isActive: !isOn, edge: tooltipEdge)
+        } else {
+            button
+        }
     }
 
     private func toggle() {

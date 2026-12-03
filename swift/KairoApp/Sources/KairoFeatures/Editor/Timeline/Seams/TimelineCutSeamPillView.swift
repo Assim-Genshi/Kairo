@@ -61,7 +61,12 @@ public struct TimelineCutSeamPillView: View {
         }
         .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isSelected)
         .animation(reduceMotion ? nil : AnimationTokens.fastAnimation, value: isHovered)
-        .help(isGlide ? "Cursor glide (\(Int(transition.durationMs))ms) — click to configure" : "Hard cursor cut — click to enable smooth cursor glide")
+        .kairoTooltip(
+            isGlide
+                ? "Cursor glide (\(Int(transition.durationMs))ms) — click to configure"
+                : "Hard cursor cut — click to enable smooth cursor glide",
+            edge: .top
+        )
         .accessibilityLabel(isGlide ? "Cursor Glide Transition" : "Hard Cut Seam")
     }
 }

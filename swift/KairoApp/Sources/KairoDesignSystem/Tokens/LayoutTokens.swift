@@ -95,14 +95,54 @@ public enum LayoutTokens {
 
     public enum Tooltip {
         public static let maxWidth: CGFloat = 260
-        public static let paddingHorizontal: CGFloat = SpacingTokens.xs
+
+        /// Inner horizontal padding of the bubble.
+        public static let paddingHorizontal: CGFloat = SpacingTokens.sm
+
+        /// Inner vertical padding of the bubble.
         public static let paddingVertical: CGFloat = SpacingTokens.xs
+
+        /// Gap between the info label and the shortcut key caps.
+        public static let contentSpacing: CGFloat = SpacingTokens.sm
+
+        /// Gap between the anchor view and the bubble.
+        public static let offset: CGFloat = SpacingTokens.xs
+
+        /// Minimum clearance kept between the bubble and the window edges.
+        public static let windowMargin: CGFloat = SpacingTokens.sm
+
+        /// Corner radius of the pill: half the bubble height, capped by `RadiusTokens.pill`.
+        public static func cornerRadius(forHeight height: CGFloat) -> CGFloat {
+            min(height / 2, RadiusTokens.pill)
+        }
     }
 
     public enum Shortcut {
-        public static let keyCapMinWidth: CGFloat = 24
-        public static let keyCapHeight: CGFloat = 24
-        public static let keyCapRadius: CGFloat = RadiusTokens.xs
+        /// Height of the standard key cap, depth shell included.
+        public static let keyHeight: CGFloat = 22
+
+        /// Height of the compact cap, used inside `KairoTooltipView`. Derived from `keyHeight`.
+        public static let compactKeyHeight: CGFloat = keyHeight - SpacingTokens.xs
+
+        /// Corner radius of the cap's outer shell, as a fraction of its height.
+        public static func keyCornerRadius(forHeight height: CGFloat) -> CGFloat {
+            height * 0.28
+        }
+
+        /// Horizontal padding inside a cap, as a fraction of its height.
+        public static func keyHorizontalPadding(forHeight height: CGFloat) -> CGFloat {
+            height * 0.32
+        }
+
+        /// Label font size inside a cap, as a fraction of its height.
+        public static func keyFontSize(forHeight height: CGFloat) -> CGFloat {
+            height * 0.52
+        }
+
+        /// Gap between key caps, as a fraction of the cap height.
+        public static func keySpacing(forHeight height: CGFloat) -> CGFloat {
+            height * 0.18
+        }
     }
 
     public enum MenuBar {
@@ -155,17 +195,56 @@ public enum LayoutTokens {
         public static let cornerRadius: CGFloat = RadiusTokens.floatingPanel
     }
 
+    public enum CanvasBackground {
+        /// Distance between adjacent dot centers in the dotted canvas grid.
+        public static let dotSpacing: CGFloat = SpacingTokens.lg + SpacingTokens.xs
+        /// Diameter of each dot in the dotted canvas grid.
+        public static let dotSize: CGFloat = SpacingTokens.xxs
+    }
+
+    public enum TrafficLights {
+        /// Base horizontal clearance reserved for macOS window traffic lights.
+        public static let clearance: CGFloat = 70
+
+        /// X-coordinate of the close button center from the window's leading edge.
+        public static let centerX: CGFloat = 24
+
+        /// Y-coordinate of the traffic lights center from the window's top edge.
+        public static let centerY: CGFloat = 26
+
+        /// Distance between adjacent traffic light button centers.
+        public static let spacing: CGFloat = 20
+
+        /// Height of the title bar container accommodating the repositioned traffic lights.
+        public static let bandHeight: CGFloat = 52
+
+        /// Top offset for traffic lights when vertically stacked.
+        public static let stackTop: CGFloat = 22
+
+        /// Band height for traffic lights when vertically stacked.
+        public static let verticalBandHeight: CGFloat = 80
+
+        /// Dynamic width clearance for the traffic lights (0 in full screen mode).
+        public static func clearance(isFullScreen: Bool) -> CGFloat {
+            isFullScreen ? 0 : clearance
+        }
+    }
+
     public enum Editor {
         public static let windowMinWidth: CGFloat = 1120
         public static let windowMinHeight: CGFloat = 720
         public static let windowDefaultWidth: CGFloat = 1360
         public static let windowDefaultHeight: CGFloat = 860
 
+        public static let titleBarHeight: CGFloat = TrafficLights.bandHeight
+        public static let recentProjectsMenuLimit: Int = 6
+
         public static let libraryMinWidth: CGFloat = 680
         public static let libraryMinHeight: CGFloat = 460
         public static let libraryDefaultWidth: CGFloat = 900
         public static let libraryDefaultHeight: CGFloat = 620
         public static let libraryCardMinWidth: CGFloat = 240
+        public static let librarySearchMaxWidth: CGFloat = 260
 
         public static let sidebarRailWidth: CGFloat = 72
         public static let sidebarContentWidth: CGFloat = 296
@@ -177,6 +256,8 @@ public enum LayoutTokens {
         public static let railButtonSize: CGFloat = 40
 
         public static let toolbarHeight: CGFloat = 54
+        public static let playButtonWidth: CGFloat = 56
+        public static let toolbarZoomSliderWidth: CGFloat = 136
         public static let timelineMinHeight: CGFloat = 216
         public static let timelineDefaultHeight: CGFloat = 244
         public static let timelineHeaderWidth: CGFloat = 112

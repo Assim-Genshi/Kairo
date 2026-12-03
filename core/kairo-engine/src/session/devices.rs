@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use anyhow::{Context, Result};
-use image::{ImageFormat, RgbaImage};
+use image::codecs::jpeg::JpegEncoder;
+use image::{ColorType, ImageFormat, RgbaImage};
 use serde::{Deserialize, Serialize};
 
 use crate::project::{self, Package};
@@ -133,22 +134,66 @@ pub fn scan_projects(dir: &Path) -> Vec<ProjectEntry> {
     out
 }
 
-/// Render a representative thumbnail frame of a `.kairo` (or legacy `.glide`) project as PNG bytes.
-pub fn render_project_thumbnail_png(path: &Path, max_width: u32) -> Result<Vec<u8>> {
+/// Default max width (px) for stored low-quality project previews (`preview.jpg`).
+pub const PREVIEW_MAX_WIDTH: u32 = 640;
+/// JPEG quality for stored low-quality project previews (`preview.jpg`).
+pub const PREVIEW_JPEG_QUALITY: u8 = 78;
+
+/// Encode RGBA8 pixels as a compact RGB JPEG for fast library & initial editor previews.
+pub fn encode_preview_jpeg(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>> {
+    let pixel_count = (width as usize).saturating_mul(height as usize);
+    anyhow::ensure!(rgba.len() >= pixel_count * 4, "rgba buffer too small for {width}x{height}");
+    let mut rgb = Vec::with_capacity(pixel_count * 3);
+    for px in rgba[..pixel_count * 4].chunks_exact(4) {
+        rgb.extend_from_slice(&px[..3]);
+    }
+    let mut bytes = Vec::with_capacity(32 * 1024);
+    let mut encoder = JpegEncoder::new_with_quality(&mut bytes, PREVIEW_JPEG_QUALITY);
+    encoder.encode(&rgb, width, height, ColorType::Rgb8.into())?;
+    Ok(bytes)
+}
+
+/// Render the first frame (0 ms) of a `.kairo`/`.glide` project at low resolution using `gpu`,
+/// save it atomically into `<package>/preview.jpg`, and return the JPEG bytes.
+pub fn generate_project_preview_with_gpu(path: &Path, gpu: Gpu, max_width: u32) -> Result<Vec<u8>> {
     let pkg = Package::new(path);
     let (proj, rec) = pkg.load()?;
-    let gpu = Gpu::headless()?;
     let mut preview = super::preview::PreviewRenderer::new(gpu, path.to_path_buf(), &proj, &rec);
     let aspect = preview.output_aspect().max(0.25);
     let w = max_width.clamp(64, 1920);
     let h = ((w as f32 / aspect).round() as u32).max(36);
-    let sample_ms = (preview.scene.duration() * 0.2).min(1500.0);
-    preview.draw(sample_ms, (w, h));
+    preview.draw(0.0, (w, h));
     let (rw, rh, rgba) = preview.read_pixels().context("reading preview pixels")?;
-    let img = RgbaImage::from_raw(rw, rh, rgba).context("building thumbnail image")?;
-    let mut bytes = Vec::new();
-    img.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)?;
+    let bytes = encode_preview_jpeg(rw, rh, &rgba)?;
+    let _ = pkg.save_preview_bytes(&bytes);
     Ok(bytes)
+}
+
+/// Load the already-stored `<package>/preview.jpg` if present; otherwise render the first frame
+/// once using `gpu`, persist it to `<package>/preview.jpg`, and return its bytes.
+pub fn load_or_generate_project_preview_with_gpu(path: &Path, gpu: &Gpu, max_width: u32) -> Result<Vec<u8>> {
+    let pkg = Package::new(path);
+    let preview_path = pkg.preview_file();
+    if let Ok(bytes) = std::fs::read(&preview_path)
+        && !bytes.is_empty()
+    {
+        return Ok(bytes);
+    }
+    generate_project_preview_with_gpu(path, gpu.clone(), max_width)
+}
+
+/// Return a low-quality first-frame preview of a `.kairo` (or legacy `.glide`) project.
+/// Reads the stored `<package>/preview.jpg` directly when present, or generates and persists it once.
+pub fn render_project_thumbnail_png(path: &Path, max_width: u32) -> Result<Vec<u8>> {
+    let pkg = Package::new(path);
+    let preview_path = pkg.preview_file();
+    if let Ok(bytes) = std::fs::read(&preview_path)
+        && !bytes.is_empty()
+    {
+        return Ok(bytes);
+    }
+    let gpu = Gpu::headless()?;
+    generate_project_preview_with_gpu(path, gpu, max_width.max(PREVIEW_MAX_WIDTH))
 }
 
 /// Render one of the built-in procedural wallpapers as PNG bytes for inspector swatches.

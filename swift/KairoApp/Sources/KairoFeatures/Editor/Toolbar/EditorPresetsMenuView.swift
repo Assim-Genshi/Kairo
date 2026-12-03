@@ -1,7 +1,7 @@
 import SwiftUI
 import KairoDesignSystem
 
-/// Compact presets dropdown and save popover living in the Editor's middle toolbar.
+/// Compact presets dropdown and save popover living in the Editor's custom title bar.
 public struct EditorPresetsMenuView: View {
     private let model: EditorModel
 
@@ -46,25 +46,18 @@ public struct EditorPresetsMenuView: View {
                 showSavePopover = true
             }
         } label: {
-            HStack(spacing: SpacingTokens.xs) {
-                KairoIconView(.bookmark, size: LayoutTokens.Controls.compactIconSize - SpacingTokens.xxs)
+            HStack(spacing: SpacingTokens.Control.iconGap) {
+                KairoIconView(.bookmark, size: KairoButtonSize.compact.iconSize)
                 Text("Presets")
-                    .font(TypographyTokens.controlLabelCompact)
+                    .lineLimit(1)
                 KairoIconView(.chevronDown, size: LayoutTokens.HintPill.chevronSize)
             }
-            .foregroundStyle(ColorTokens.contentPrimary)
-            .padding(.horizontal, SpacingTokens.md)
-            .frame(height: LayoutTokens.Controls.compactHeight)
-            .background(ColorTokens.secondary)
-            .clipShape(.rect(cornerRadius: RadiusTokens.control, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: RadiusTokens.control, style: .continuous)
-                    .strokeBorder(ColorTokens.borderPrimary, lineWidth: BorderTokens.hairlineBorder)
-            }
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(KairoButtonStyle(variant: .secondary, size: .compact))
         .menuIndicator(.hidden)
         .fixedSize()
+        .kairoTooltip("Style presets")
         .popover(isPresented: $showSavePopover, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: SpacingTokens.sm) {
                 Text("Save Style Preset")

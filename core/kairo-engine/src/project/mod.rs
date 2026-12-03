@@ -31,6 +31,7 @@ use recording::{Recording, RecordingMeta, SourceKind};
 
 pub const EXTENSION: &str = "kairo";
 pub const LEGACY_EXTENSION: &str = "glide";
+pub const PREVIEW_FILENAME: &str = "preview.jpg";
 
 pub fn is_package_extension(ext: &str) -> bool {
     ext.eq_ignore_ascii_case(EXTENSION) || ext.eq_ignore_ascii_case(LEGACY_EXTENSION)
@@ -47,6 +48,9 @@ impl Package {
     }
     pub fn project_file(&self) -> PathBuf {
         self.root.join("project.json")
+    }
+    pub fn preview_file(&self) -> PathBuf {
+        self.root.join(PREVIEW_FILENAME)
     }
     pub fn recording_dir(&self) -> PathBuf {
         self.root.join("recording")
@@ -96,6 +100,15 @@ impl Package {
 
     pub fn save_project(&self, p: &Project) -> Result<()> {
         write_json(&self.project_file(), p)
+    }
+
+    /// Write the low-quality first-frame preview image atomically (temp file + rename).
+    pub fn save_preview_bytes(&self, bytes: &[u8]) -> Result<()> {
+        let dst = self.preview_file();
+        let tmp = dst.with_extension("jpg.tmp");
+        fs::write(&tmp, bytes).with_context(|| format!("writing {}", tmp.display()))?;
+        fs::rename(&tmp, &dst).with_context(|| format!("saving {}", dst.display()))?;
+        Ok(())
     }
 }
 

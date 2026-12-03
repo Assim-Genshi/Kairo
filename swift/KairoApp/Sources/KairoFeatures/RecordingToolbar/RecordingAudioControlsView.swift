@@ -9,20 +9,21 @@ struct RecordingAudioControlsView: View {
     let isDisabled: Bool
 
     var body: some View {
+        let micCommand = RecordingToolbarCatalog.command(for: .toggleMic)
+        let systemAudioCommand = RecordingToolbarCatalog.command(for: .toggleSystemAudio)
+
         HStack(spacing: SpacingTokens.Control.containerItemGap) {
             KairoSwitch(
-                icon: .mic,
-                offIcon: .micOff,
-                accessibilityLabel: "Microphone",
+                iconOnlyCommand: micCommand,
                 isOn: $isMicEnabled,
-                isEmbedded: true
+                isEmbedded: true,
+                tooltipEdge: .top
             )
             KairoSwitch(
-                icon: .volume2,
-                offIcon: .volumeX,
-                accessibilityLabel: "System Audio",
+                iconOnlyCommand: systemAudioCommand,
                 isOn: $isSystemAudioEnabled,
-                isEmbedded: true
+                isEmbedded: true,
+                tooltipEdge: .top
             )
         }
         .padding(SpacingTokens.Control.containerInset)

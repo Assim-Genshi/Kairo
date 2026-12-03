@@ -18,9 +18,17 @@ public final class KairoMetalNSView: NSView {
     private var lastPixelSize: (UInt32, UInt32) = (0, 0)
     private var activeDisplayLink: CADisplayLink?
     private var displayLinkActive: Bool = false
+    public private(set) var hasRenderedCurrentSource: Bool = false
 
-    public var source: KairoMetalSource = .none
+    public var source: KairoMetalSource = .none {
+        didSet {
+            if !Self.sameSurface(oldValue, source) {
+                hasRenderedCurrentSource = false
+            }
+        }
+    }
     public var playheadProvider: (() -> Double)?
+    public var onFirstFrameRendered: (() -> Void)?
 
     public var isDisplayLinkEnabled: Bool = false {
         didSet {
@@ -44,7 +52,7 @@ public final class KairoMetalNSView: NSView {
         let metalLayer = CAMetalLayer()
         metalLayer.pixelFormat = .bgra8Unorm
         metalLayer.framebufferOnly = true
-        metalLayer.isOpaque = false
+        metalLayer.isOpaque = true
         return metalLayer
     }
 
@@ -60,7 +68,23 @@ public final class KairoMetalNSView: NSView {
         super.viewDidMoveToWindow()
         updateDisplayLink()
         if window != nil {
-            renderNow()
+            renderIfGeometryChangedOrNeeded()
+            DispatchQueue.main.async { [weak self] in
+                self?.renderIfGeometryChangedOrNeeded()
+            }
+        }
+    }
+
+    private static func sameSurface(_ lhs: KairoMetalSource, _ rhs: KairoMetalSource) -> Bool {
+        switch (lhs, rhs) {
+        case (.none, .none):
+            return true
+        case (.editor(let a, _), .editor(let b, _)):
+            return a == b
+        case (.live(let a), .live(let b)):
+            return a == b
+        default:
+            return false
         }
     }
 
@@ -100,9 +124,14 @@ public final class KairoMetalNSView: NSView {
     private func ensureSurface() -> OpaquePointer? {
         guard let metalLayer = layer as? CAMetalLayer else { return nil }
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
-        metalLayer.contentsScale = scale
+        if metalLayer.contentsScale != scale {
+            metalLayer.contentsScale = scale
+        }
         let (w, h) = backingPixelSize()
-        metalLayer.drawableSize = CGSize(width: CGFloat(w), height: CGFloat(h))
+        let desiredDrawableSize = CGSize(width: CGFloat(w), height: CGFloat(h))
+        if metalLayer.drawableSize != desiredDrawableSize {
+            metalLayer.drawableSize = desiredDrawableSize
+        }
 
         if metalSurface == nil {
             let rawLayer = Unmanaged.passUnretained(metalLayer).toOpaque()
@@ -115,29 +144,53 @@ public final class KairoMetalNSView: NSView {
         return metalSurface
     }
 
+    public override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        renderIfGeometryChangedOrNeeded()
+    }
+
     public override func layout() {
         super.layout()
-        renderNow()
+        renderIfGeometryChangedOrNeeded()
     }
 
     public override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        renderNow()
+        renderIfGeometryChangedOrNeeded()
+    }
+
+    private func renderIfGeometryChangedOrNeeded() {
+        guard window != nil, bounds.width >= 1, bounds.height >= 1 else { return }
+        let currentSize = backingPixelSize()
+        if !hasRenderedCurrentSource || currentSize != lastPixelSize {
+            renderNow(useLivePlayhead: isDisplayLinkEnabled)
+        }
     }
 
     @discardableResult
     public func renderNow(useLivePlayhead: Bool = false) -> Bool {
         guard bounds.width >= 1, bounds.height >= 1 else { return false }
         guard let surface = ensureSurface() else { return false }
+        let rendered: Bool
         switch source {
         case .none:
             return false
         case .editor(let id, let ms):
             let playbackMs = useLivePlayhead ? (playheadProvider?() ?? ms) : ms
-            return kairo_metal_surface_render_editor(surface, id, playbackMs)
+            rendered = kairo_metal_surface_render_editor(surface, id, playbackMs)
         case .live(let id):
-            return kairo_metal_surface_render_live(surface, id)
+            rendered = kairo_metal_surface_render_live(surface, id)
         }
+        if rendered, !hasRenderedCurrentSource {
+            hasRenderedCurrentSource = true
+            let callback = onFirstFrameRendered
+            if let callback {
+                DispatchQueue.main.async {
+                    callback()
+                }
+            }
+        }
+        return rendered
     }
 }
 
@@ -147,23 +200,27 @@ public struct KairoMetalView: NSViewRepresentable {
     public var isPlaying: Bool
     public var revision: UInt64
     public var playheadProvider: (() -> Double)?
+    public var onFirstFrameRendered: (() -> Void)?
 
     public init(
         source: KairoMetalSource,
         isPlaying: Bool = false,
         revision: UInt64 = 0,
-        playheadProvider: (() -> Double)? = nil
+        playheadProvider: (() -> Double)? = nil,
+        onFirstFrameRendered: (() -> Void)? = nil
     ) {
         self.source = source
         self.isPlaying = isPlaying
         self.revision = revision
         self.playheadProvider = playheadProvider
+        self.onFirstFrameRendered = onFirstFrameRendered
     }
 
     public func makeNSView(context: Context) -> KairoMetalNSView {
         let view = KairoMetalNSView(frame: .zero)
         view.source = source
         view.playheadProvider = playheadProvider
+        view.onFirstFrameRendered = onFirstFrameRendered
         view.isDisplayLinkEnabled = isPlaying
         return view
     }
@@ -175,9 +232,10 @@ public struct KairoMetalView: NSViewRepresentable {
 
         nsView.source = source
         nsView.playheadProvider = playheadProvider
+        nsView.onFirstFrameRendered = onFirstFrameRendered
         nsView.isDisplayLinkEnabled = isPlaying
 
-        if !isPlaying || sourceChanged || revisionChanged {
+        if sourceChanged || revisionChanged || (!isPlaying && !nsView.hasRenderedCurrentSource) {
             nsView.renderNow(useLivePlayhead: isPlaying)
         }
     }

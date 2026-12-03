@@ -90,6 +90,14 @@ public final class RecordingToolbarPanelController {
         visibilityState.hide()
     }
 
+    public func toggleRecording() {
+        model.toggleRecording()
+    }
+
+    public func togglePause() {
+        model.togglePause()
+    }
+
     private func applyVisibility(_ isVisible: Bool) {
         if isVisible {
             positionAtBottomCenter()
@@ -219,6 +227,9 @@ private struct RecordingToolbarRootView: View {
             }
             .onChange(of: model.phase.showsRecordingControls) { _, _ in
                 onLayoutChange()
+            }
+            .overlay {
+                KairoTooltipHostView()
             }
     }
 }

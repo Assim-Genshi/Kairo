@@ -25,7 +25,6 @@ public struct EditorSidebarView: View {
         .padding(LayoutTokens.FloatingPanel.outerPadding)
         .frame(width: LayoutTokens.Editor.sidebarTotalWidth)
         .frame(maxHeight: .infinity)
-        .background(ColorTokens.editorStageBackground)
     }
 
     private var inspectorIsland: some View {
@@ -71,13 +70,13 @@ public struct EditorSidebarView: View {
 
             Spacer()
 
+            let deleteCommand = KairoCommandCatalog.command(for: .timelineDeleteSelection)
             KairoButton(
-                icon: .trash,
-                accessibilityLabel: "Delete Selected Item",
+                iconOnlyCommand: deleteCommand,
                 variant: .secondary,
                 size: .compact
             ) {
-                model.deleteSelection()
+                KairoCommandDispatcher.shared.dispatch(deleteCommand.id, editorModel: model)
             }
         }
         .padding(.horizontal, LayoutTokens.FloatingPanel.contentPadding)

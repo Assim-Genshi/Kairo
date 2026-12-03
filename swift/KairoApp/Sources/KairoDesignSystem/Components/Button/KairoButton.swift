@@ -7,6 +7,10 @@ public struct KairoButton: View {
     private let accessibilityTitle: String
     private let variant: KairoButtonVariant
     private let size: KairoButtonSize
+    private let minWidth: CGFloat?
+    private let tooltipCommand: (any KairoCommandDescriptor)?
+    private let isCommandActive: Bool
+    private let tooltipEdge: KairoTooltipEdge
     private let action: () -> Void
 
     /// Creates a labeled button with an optional leading Kubai icon.
@@ -15,6 +19,7 @@ public struct KairoButton: View {
         icon: KairoIcon? = nil,
         variant: KairoButtonVariant = .primary,
         size: KairoButtonSize = .regular,
+        minWidth: CGFloat? = nil,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -22,6 +27,10 @@ public struct KairoButton: View {
         self.accessibilityTitle = title
         self.variant = variant
         self.size = size
+        self.minWidth = minWidth
+        self.tooltipCommand = nil
+        self.isCommandActive = false
+        self.tooltipEdge = .bottom
         self.action = action
     }
 
@@ -31,6 +40,7 @@ public struct KairoButton: View {
         accessibilityLabel: String,
         variant: KairoButtonVariant = .secondary,
         size: KairoButtonSize = .regular,
+        minWidth: CGFloat? = nil,
         action: @escaping () -> Void
     ) {
         self.title = nil
@@ -38,6 +48,56 @@ public struct KairoButton: View {
         self.accessibilityTitle = accessibilityLabel
         self.variant = variant
         self.size = size
+        self.minWidth = minWidth
+        self.tooltipCommand = nil
+        self.isCommandActive = false
+        self.tooltipEdge = .bottom
+        self.action = action
+    }
+
+    /// Creates a labeled button backed by a `KairoCommandDescriptor` (icon, title, and tooltip).
+    public init(
+        command: any KairoCommandDescriptor,
+        isActive: Bool = false,
+        titleOverride: String? = nil,
+        variant: KairoButtonVariant = .primary,
+        size: KairoButtonSize = .regular,
+        minWidth: CGFloat? = nil,
+        tooltipEdge: KairoTooltipEdge = .bottom,
+        action: @escaping () -> Void
+    ) {
+        let resolvedTitle = titleOverride ?? command.resolvedTitle(isActive: isActive)
+        self.title = resolvedTitle
+        self.icon = command.resolvedIcon(isActive: isActive)
+        self.accessibilityTitle = command.resolvedTitle(isActive: isActive)
+        self.variant = variant
+        self.size = size
+        self.minWidth = minWidth
+        self.tooltipCommand = command
+        self.isCommandActive = isActive
+        self.tooltipEdge = tooltipEdge
+        self.action = action
+    }
+
+    /// Creates a 1:1 square icon-only button backed by a `KairoCommandDescriptor`.
+    public init(
+        iconOnlyCommand command: any KairoCommandDescriptor,
+        isActive: Bool = false,
+        variant: KairoButtonVariant = .secondary,
+        size: KairoButtonSize = .regular,
+        minWidth: CGFloat? = nil,
+        tooltipEdge: KairoTooltipEdge = .bottom,
+        action: @escaping () -> Void
+    ) {
+        self.title = nil
+        self.icon = command.resolvedIcon(isActive: isActive)
+        self.accessibilityTitle = command.resolvedTitle(isActive: isActive)
+        self.variant = variant
+        self.size = size
+        self.minWidth = minWidth
+        self.tooltipCommand = command
+        self.isCommandActive = isActive
+        self.tooltipEdge = tooltipEdge
         self.action = action
     }
 
@@ -46,7 +106,7 @@ public struct KairoButton: View {
     }
 
     public var body: some View {
-        Button(action: action) {
+        let button = Button(action: action) {
             HStack(spacing: SpacingTokens.Control.iconGap) {
                 if let icon {
                     KairoIconView(icon, size: size.iconSize)
@@ -57,8 +117,21 @@ public struct KairoButton: View {
                 }
             }
         }
-        .buttonStyle(KairoButtonStyle(variant: variant, size: size, isIconOnly: isIconOnly))
+        .buttonStyle(
+            KairoButtonStyle(
+                variant: variant,
+                size: size,
+                isIconOnly: isIconOnly,
+                minWidth: minWidth
+            )
+        )
         .accessibilityLabel(accessibilityTitle)
+
+        if let tooltipCommand {
+            button.kairoTooltip(for: tooltipCommand, isActive: isCommandActive, edge: tooltipEdge)
+        } else {
+            button
+        }
     }
 }
 

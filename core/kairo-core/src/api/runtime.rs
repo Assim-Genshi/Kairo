@@ -171,5 +171,12 @@ pub fn delete_preset(name: String) -> Result<(), KairoError> {
 pub fn create_synthetic_project(output_path: String, duration_secs: f64, width: u32, height: u32) -> Result<String, KairoError> {
     let path = PathBuf::from(&output_path);
     kairo_engine::synth::write_package(&path, duration_secs.clamp(0.5, 60.0), width.max(320), height.max(240))?;
+    if let Ok(gpu) = crate::shared_gpu() {
+        let _ = kairo_engine::session::devices::generate_project_preview_with_gpu(
+            &path,
+            gpu,
+            kairo_engine::session::devices::PREVIEW_MAX_WIDTH,
+        );
+    }
     Ok(path.to_string_lossy().into_owned())
 }

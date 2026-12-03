@@ -2,7 +2,7 @@ import SwiftUI
 
 public extension View {
     /// Styles a container as a floating workspace island with continuous rounded corners,
-    /// a `BorderTokens.hairlineBorder` reflection border, and a soft floating shadow.
+    /// a `BorderTokens.hairlineBorder` reflection border, and a toolbar-matched outer shadow.
     func kairoFloatingPanel(
         background: Color = ColorTokens.sidebarColor,
         cornerRadius: CGFloat = LayoutTokens.FloatingPanel.cornerRadius
@@ -11,11 +11,16 @@ public extension View {
             .background(background)
             .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
             .kairoReflectionBorder(cornerRadius: cornerRadius)
-            .shadow(
-                color: ColorTokens.shadowFloatingPanel,
-                radius: ShadowTokens.floatingPanelBlur,
-                y: ShadowTokens.floatingPanelOffsetY
-            )
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(background)
+                    .shadow(
+                        color: ColorTokens.shadowFloatingPanel,
+                        radius: ShadowTokens.floatingPanelBlur,
+                        y: ShadowTokens.floatingPanelOffsetY
+                    )
+                    .allowsHitTesting(false)
+            }
     }
 }
 

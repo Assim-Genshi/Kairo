@@ -156,11 +156,12 @@ pub struct FrameSource {
     reader: VideoReader,
     current: Option<Frame>,
     upcoming: Option<Frame>,
+    at_start: bool,
 }
 
 impl FrameSource {
     pub fn open(path: &Path) -> Result<Self> {
-        Ok(FrameSource { reader: VideoReader::open(path)?, current: None, upcoming: None })
+        Ok(FrameSource { reader: VideoReader::open(path)?, current: None, upcoming: None, at_start: true })
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -174,14 +175,21 @@ impl FrameSource {
     /// The frame on screen at `t_ms` (the latest frame with pts <= t).
     pub fn frame_at(&mut self, t_ms: f64) -> Option<&Frame> {
         let half = 0.5 * 1000.0 / self.reader.fps;
-        let jump = match &self.current {
-            Some(c) => t_ms + half < c.pts_ms || t_ms > c.pts_ms + 1500.0,
-            None => self.upcoming.is_none(),
-        };
-        if jump {
-            self.reader.seek(t_ms).ok()?;
-            self.current = None;
+        if self.current.is_none() && self.upcoming.is_none() && self.at_start && t_ms <= half {
+            // `VideoReader::open` already seeked to 0.0 — read the first frame directly.
+            self.at_start = false;
             self.upcoming = self.reader.next_frame();
+        } else {
+            let jump = match &self.current {
+                Some(c) => t_ms + half < c.pts_ms || t_ms > c.pts_ms + 1500.0,
+                None => self.upcoming.is_none(),
+            };
+            if jump {
+                self.at_start = false;
+                self.reader.seek(t_ms).ok()?;
+                self.current = None;
+                self.upcoming = self.reader.next_frame();
+            }
         }
         while self.upcoming.as_ref().is_some_and(|u| u.pts_ms <= t_ms + half) {
             self.current = self.upcoming.take();

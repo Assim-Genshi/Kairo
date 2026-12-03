@@ -44,36 +44,42 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         toggleToolbarItem = NSMenuItem(
             title: MenuBarOption.toggleToolbar.title(isToolbarVisible: visibilityState.isVisible),
             action: nil,
-            keyEquivalent: MenuBarOption.toggleToolbar.keyEquivalent
+            keyEquivalent: ""
         )
         openLibraryItem = NSMenuItem(
             title: MenuBarOption.openLibrary.title(isToolbarVisible: visibilityState.isVisible),
             action: nil,
-            keyEquivalent: MenuBarOption.openLibrary.keyEquivalent
+            keyEquivalent: ""
         )
         openRecordingItem = NSMenuItem(
             title: MenuBarOption.openRecording.title(isToolbarVisible: visibilityState.isVisible),
             action: nil,
-            keyEquivalent: MenuBarOption.openRecording.keyEquivalent
+            keyEquivalent: ""
         )
         recentRecordingsItem = NSMenuItem(
             title: MenuBarOption.recentRecordings.title(isToolbarVisible: visibilityState.isVisible),
             action: nil,
-            keyEquivalent: MenuBarOption.recentRecordings.keyEquivalent
+            keyEquivalent: ""
         )
         recentSubmenu = NSMenu()
         settingsItem = NSMenuItem(
             title: MenuBarOption.settings.title(isToolbarVisible: visibilityState.isVisible),
             action: nil,
-            keyEquivalent: MenuBarOption.settings.keyEquivalent
+            keyEquivalent: ""
         )
         quitItem = NSMenuItem(
             title: MenuBarOption.quit.title(isToolbarVisible: visibilityState.isVisible),
             action: nil,
-            keyEquivalent: MenuBarOption.quit.keyEquivalent
+            keyEquivalent: ""
         )
 
         super.init()
+
+        toggleToolbarItem.setShortcut(for: MenuBarOption.toggleToolbar.shortcutName)
+        openLibraryItem.setShortcut(for: MenuBarOption.openLibrary.shortcutName)
+        openRecordingItem.setShortcut(for: MenuBarOption.openRecording.shortcutName)
+        settingsItem.setShortcut(for: MenuBarOption.settings.shortcutName)
+        quitItem.setShortcut(for: MenuBarOption.quit.shortcutName)
 
         configureStatusButton()
         configureMenu()

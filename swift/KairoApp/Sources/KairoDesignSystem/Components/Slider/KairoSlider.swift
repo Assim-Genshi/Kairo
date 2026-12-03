@@ -10,6 +10,7 @@ public struct KairoSlider: View {
     private let step: Double?
     private let defaultValue: Double?
     private let size: KairoButtonSize
+    private let showsHeader: Bool
     private let valueText: String
     private let onEditingChanged: ((Bool) -> Void)?
 
@@ -25,6 +26,7 @@ public struct KairoSlider: View {
         step: Double? = nil,
         defaultValue: Double? = nil,
         size: KairoButtonSize = .compact,
+        showsHeader: Bool = true,
         format: (Double) -> String,
         onEditingChanged: ((Bool) -> Void)? = nil
     ) {
@@ -34,6 +36,7 @@ public struct KairoSlider: View {
         self.step = step
         self.defaultValue = defaultValue
         self.size = size
+        self.showsHeader = showsHeader
         self.valueText = format(value.wrappedValue)
         self.onEditingChanged = onEditingChanged
     }
@@ -50,16 +53,18 @@ public struct KairoSlider: View {
         let handleHeight = max(LayoutTokens.HandlePill.width, innerHeight - (LayoutTokens.HandlePill.verticalInset * 2))
 
         VStack(alignment: .leading, spacing: SpacingTokens.xs) {
-            HStack(spacing: SpacingTokens.sm) {
-                Text(title)
-                    .font(TypographyTokens.inspectorLabel)
-                    .foregroundStyle(ColorTokens.contentPrimary)
-                    .lineLimit(1)
-                Spacer(minLength: SpacingTokens.xs)
-                Text(valueText)
-                    .font(TypographyTokens.monoSmall)
-                    .foregroundStyle(ColorTokens.contentSecondary)
-                    .lineLimit(1)
+            if showsHeader {
+                HStack(spacing: SpacingTokens.sm) {
+                    Text(title)
+                        .font(TypographyTokens.inspectorLabel)
+                        .foregroundStyle(ColorTokens.contentPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: SpacingTokens.xs)
+                    Text(valueText)
+                        .font(TypographyTokens.monoSmall)
+                        .foregroundStyle(ColorTokens.contentSecondary)
+                        .lineLimit(1)
+                }
             }
 
             GeometryReader { proxy in

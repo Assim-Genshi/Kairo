@@ -1,128 +1,32 @@
 import SwiftUI
 import KairoDesignSystem
 
-/// Row 2 (Middle) of the 3-row Editor Studio layout: editing actions, transport controls,
-/// live timecode, timeline zoom, presets menu, and primary Export trigger.
+/// Row 2 (Middle) of the Editor Studio layout: editing actions, transport controls,
+/// live timecode, and timeline zoom.
 public struct EditorToolbarView: View {
     private let model: EditorModel
-    private let onOpenLibrary: () -> Void
 
-    public init(model: EditorModel, onOpenLibrary: @escaping () -> Void) {
+    public init(model: EditorModel) {
         self.model = model
-        self.onOpenLibrary = onOpenLibrary
     }
 
     public var body: some View {
+        @Bindable var model = model
+        let undoCommand = KairoCommandCatalog.command(for: .editorUndo)
+        let redoCommand = KairoCommandCatalog.command(for: .editorRedo)
+        let splitCommand = KairoCommandCatalog.command(for: .timelineSplitAtPlayhead)
+        let addZoomCommand = KairoCommandCatalog.command(for: .timelineAddZoom)
+        let addMaskCommand = KairoCommandCatalog.command(for: .timelineAddMask)
+        let addLayoutCommand = KairoCommandCatalog.command(for: .timelineAddLayout)
+        let deleteCommand = KairoCommandCatalog.command(for: .timelineDeleteSelection)
+        let prevFrameCommand = KairoCommandCatalog.command(for: .playbackPreviousFrame)
+        let playPauseCommand = KairoCommandCatalog.command(for: .playbackTogglePlay)
+        let nextFrameCommand = KairoCommandCatalog.command(for: .playbackNextFrame)
+        let loopCommand = KairoCommandCatalog.command(for: .playbackToggleLoop)
+
         HStack(spacing: SpacingTokens.sm) {
-            // Left: Library, history & timeline creation actions
+            // Left: Timecode, history & timeline creation actions
             HStack(spacing: SpacingTokens.xs) {
-                KairoButton(
-                    icon: .folderOpen,
-                    accessibilityLabel: "Open Library",
-                    variant: .secondary,
-                    size: .compact
-                ) {
-                    onOpenLibrary()
-                }
-                .help("Open Project Library (⌘L)")
-
-                KairoToolbarDivider()
-
-                KairoButton(
-                    icon: .undo,
-                    accessibilityLabel: "Undo",
-                    variant: .secondary,
-                    size: .compact
-                ) {
-                    model.undo()
-                }
-                .disabled(!model.canUndo)
-                .opacity(model.canUndo ? 1.0 : OpacityTokens.disabled)
-                .help("Undo (⌘Z)")
-
-                KairoButton(
-                    icon: .redo,
-                    accessibilityLabel: "Redo",
-                    variant: .secondary,
-                    size: .compact
-                ) {
-                    model.redo()
-                }
-                .disabled(!model.canRedo)
-                .opacity(model.canRedo ? 1.0 : OpacityTokens.disabled)
-                .help("Redo (⇧⌘Z)")
-
-                KairoToolbarDivider()
-
-                KairoButton("Split", icon: .scissors, variant: .secondary, size: .compact) {
-                    model.splitAtPlayhead()
-                }
-                .help("Split clip at playhead")
-
-                KairoButton("Zoom", icon: .zoomIn, variant: .secondary, size: .compact) {
-                    model.addZoomAtPlayhead()
-                }
-                .help("Add zoom at playhead")
-
-                KairoButton("Mask", icon: .eyeOff, variant: .secondary, size: .compact) {
-                    model.addMaskAtPlayhead()
-                }
-                .help("Add privacy mask at playhead")
-
-                if model.recording.hasCamera {
-                    KairoButton("Layout", icon: .layoutPanelLeft, variant: .secondary, size: .compact) {
-                        model.addLayoutAtPlayhead()
-                    }
-                    .help("Add camera layout override")
-                }
-
-                if !model.selection.isNone {
-                    KairoButton(
-                        icon: .trash,
-                        accessibilityLabel: "Delete Selection",
-                        variant: .secondary,
-                        size: .compact
-                    ) {
-                        model.deleteSelection()
-                    }
-                    .help("Delete selected item")
-                }
-            }
-
-            Spacer(minLength: SpacingTokens.sm)
-
-            // Center: Playback transport & timecode
-            HStack(spacing: SpacingTokens.xs) {
-                KairoButton(
-                    icon: .chevronLeft,
-                    accessibilityLabel: "Previous Frame",
-                    variant: .secondary,
-                    size: .compact
-                ) {
-                    model.stepFrame(delta: -1)
-                }
-                .help("Previous frame (←)")
-
-                KairoButton(
-                    icon: model.isPlaying ? .pause : .play,
-                    accessibilityLabel: model.isPlaying ? "Pause" : "Play",
-                    variant: .primary,
-                    size: .compact
-                ) {
-                    model.togglePlay()
-                }
-                .help("Play / Pause (Space)")
-
-                KairoButton(
-                    icon: .chevronRight,
-                    accessibilityLabel: "Next Frame",
-                    variant: .secondary,
-                    size: .compact
-                ) {
-                    model.stepFrame(delta: 1)
-                }
-                .help("Next frame (→)")
-
                 HStack(spacing: SpacingTokens.xs) {
                     Text(EditorTimecodeFormatter.timecode(ms: model.playheadMs))
                         .foregroundStyle(ColorTokens.contentPrimary)
@@ -141,81 +45,122 @@ public struct EditorToolbarView: View {
                         .strokeBorder(ColorTokens.borderPrimary, lineWidth: BorderTokens.hairlineBorder)
                 }
 
-                KairoSwitch(
-                    icon: .repeat,
-                    accessibilityLabel: "Loop Playback",
-                    isOn: Binding(
-                        get: { model.isLooping },
-                        set: { _ in model.toggleLoop() }
-                    ),
+                KairoToolbarDivider()
+
+                KairoButton(
+                    iconOnlyCommand: undoCommand,
+                    variant: .secondary,
                     size: .compact
-                )
-                .help("Loop playback")
+                ) {
+                    KairoCommandDispatcher.shared.dispatch(undoCommand.id, editorModel: model)
+                }
+                .disabled(!model.canUndo)
+                .opacity(model.canUndo ? 1.0 : OpacityTokens.disabled)
+
+                KairoButton(
+                    iconOnlyCommand: redoCommand,
+                    variant: .secondary,
+                    size: .compact
+                ) {
+                    KairoCommandDispatcher.shared.dispatch(redoCommand.id, editorModel: model)
+                }
+                .disabled(!model.canRedo)
+                .opacity(model.canRedo ? 1.0 : OpacityTokens.disabled)
+
+                KairoToolbarDivider()
+
+                KairoButton(command: splitCommand, variant: .secondary, size: .compact) {
+                    KairoCommandDispatcher.shared.dispatch(splitCommand.id, editorModel: model)
+                }
+
+                KairoButton(command: addZoomCommand, variant: .secondary, size: .compact) {
+                    KairoCommandDispatcher.shared.dispatch(addZoomCommand.id, editorModel: model)
+                }
+
+                KairoButton(command: addMaskCommand, variant: .secondary, size: .compact) {
+                    KairoCommandDispatcher.shared.dispatch(addMaskCommand.id, editorModel: model)
+                }
+
+                if model.recording.hasCamera {
+                    KairoButton(command: addLayoutCommand, variant: .secondary, size: .compact) {
+                        KairoCommandDispatcher.shared.dispatch(addLayoutCommand.id, editorModel: model)
+                    }
+                }
+
+                if !model.selection.isNone {
+                    KairoButton(
+                        iconOnlyCommand: deleteCommand,
+                        variant: .secondary,
+                        size: .compact
+                    ) {
+                        KairoCommandDispatcher.shared.dispatch(deleteCommand.id, editorModel: model)
+                    }
+                }
             }
 
             Spacer(minLength: SpacingTokens.sm)
 
-            // Right: Timeline zoom, presets & export
+            // Center: Playback transport & timecode
             HStack(spacing: SpacingTokens.xs) {
                 KairoButton(
-                    icon: .zoomOut,
-                    accessibilityLabel: "Zoom Out Timeline",
+                    iconOnlyCommand: prevFrameCommand,
                     variant: .secondary,
                     size: .compact
                 ) {
-                    model.timelineZoom = max(1.0, model.timelineZoom / 1.35)
+                    KairoCommandDispatcher.shared.dispatch(prevFrameCommand.id, editorModel: model)
                 }
-                .disabled(model.timelineZoom <= 1.01)
-                .opacity(model.timelineZoom <= 1.01 ? OpacityTokens.disabled : 1.0)
-                .help("Zoom out timeline")
-
-                Text(String(format: "%.0f%%", model.timelineZoom * 100))
-                    .font(TypographyTokens.monoSmall)
-                    .foregroundStyle(ColorTokens.contentSecondary)
-                    .frame(minWidth: 38)
 
                 KairoButton(
-                    icon: .zoomIn,
-                    accessibilityLabel: "Zoom In Timeline",
-                    variant: .secondary,
-                    size: .compact
-                ) {
-                    model.timelineZoom = min(8.0, model.timelineZoom * 1.35)
-                }
-                .disabled(model.timelineZoom >= 7.99)
-                .opacity(model.timelineZoom >= 7.99 ? OpacityTokens.disabled : 1.0)
-                .help("Zoom in timeline")
-
-                KairoToolbarDivider()
-
-                EditorPresetsMenuView(model: model)
-
-                KairoButton(
-                    model.exportState.isExporting
-                        ? String(format: "%.0f%%", model.exportState.progress * 100)
-                        : "Export",
-                    icon: .download,
+                    iconOnlyCommand: playPauseCommand,
+                    isActive: model.isPlaying,
                     variant: .primary,
+                    size: .compact,
+                    minWidth: LayoutTokens.Editor.playButtonWidth
+                ) {
+                    KairoCommandDispatcher.shared.dispatch(playPauseCommand.id, editorModel: model)
+                }
+
+                KairoButton(
+                    iconOnlyCommand: nextFrameCommand,
+                    variant: .secondary,
                     size: .compact
                 ) {
-                    model.refreshExportEstimate()
-                    model.showExportSheet = true
+                    KairoCommandDispatcher.shared.dispatch(nextFrameCommand.id, editorModel: model)
                 }
-                .help("Export video or GIF (⌘E)")
+
+                KairoSwitch(
+                    iconOnlyCommand: loopCommand,
+                    isOn: Binding(
+                        get: { model.isLooping },
+                        set: { _ in KairoCommandDispatcher.shared.dispatch(loopCommand.id, editorModel: model) }
+                    ),
+                    size: .compact
+                )
+            }
+
+            Spacer(minLength: SpacingTokens.sm)
+
+            // Right: Timeline zoom
+            HStack(spacing: SpacingTokens.xs) {
+                KairoIconView(.zoomOut, size: LayoutTokens.Controls.compactIconSize)
+                    .foregroundStyle(ColorTokens.contentSecondary)
+
+                KairoSlider(
+                    "Timeline Zoom",
+                    value: $model.timelineZoom,
+                    in: 1.0...8.0,
+                    defaultValue: 1.0,
+                    size: .compact,
+                    showsHeader: false,
+                    format: { String(format: "%.0f%%", $0 * 100) }
+                )
+                .frame(width: LayoutTokens.Editor.toolbarZoomSliderWidth)
+
+                KairoIconView(.zoomIn, size: LayoutTokens.Controls.compactIconSize)
+                    .foregroundStyle(ColorTokens.contentSecondary)
             }
         }
         .padding(.horizontal, SpacingTokens.md)
         .frame(height: LayoutTokens.Editor.toolbarHeight)
-        .background(ColorTokens.primary)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(ColorTokens.borderPrimary)
-                .frame(height: BorderTokens.hairlineBorder)
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(ColorTokens.borderPrimary)
-                .frame(height: BorderTokens.hairlineBorder)
-        }
     }
 }

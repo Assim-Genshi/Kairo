@@ -68,6 +68,9 @@ public struct SettingsView: View {
         .background(ColorTokens.primary.ignoresSafeArea())
         .kairoTranslucent(themeModel.isTranslucent)
         .kairoIconVariant(themeModel.iconVariant)
+        .overlay {
+            KairoTooltipHostView()
+        }
     }
 }
 

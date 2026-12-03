@@ -338,6 +338,12 @@ impl EditorHandle {
         ed.save();
     }
 
+    /// Persist the low-quality first-frame preview (`preview.jpg`) if dirty or missing.
+    pub fn save_preview_thumbnail(&self) {
+        let mut ed = self.session.lock().unwrap_or_else(|e| e.into_inner());
+        ed.save_preview_thumbnail();
+    }
+
     pub fn play(&self) {
         self.session.lock().unwrap_or_else(|e| e.into_inner()).play();
     }

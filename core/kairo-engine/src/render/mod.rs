@@ -36,6 +36,7 @@ const MODE_COMPOSITE: f32 = 5.0;
 const MODE_MASK: f32 = 6.0;
 const MODE_DIM: f32 = 7.0;
 const MODE_FILL: f32 = 8.0;
+const MODE_WALLPAPER: f32 = 9.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
@@ -120,6 +121,7 @@ enum TexId {
     Screen,
     Camera,
     Background,
+    Wallpaper(usize),
     Layer,
     Cursor(u32),
     Text(u64),
@@ -294,36 +296,144 @@ impl Renderer {
         })
     }
 
-    /// Create or replace a texture, optionally with a CPU-built mip chain.
+    /// Create or replace a texture, optionally generating a GPU mip chain.
     fn upload(&mut self, id: TexId, img: &Image, mips: bool) {
-        let levels = if mips { mip_chain(img) } else { vec![img.clone()] };
-        let size = wgpu::Extent3d { width: img.width.max(1), height: img.height.max(1), depth_or_array_layers: 1 };
+        let (w, h) = (img.width.max(1), img.height.max(1));
+        let mip_count = if mips { (w.max(h).ilog2() + 1).min(12) } else { 1 };
+        let size = wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 };
+        let mut usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
+        if mip_count > 1 {
+            usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
+        }
         let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: None,
             size,
-            mip_level_count: levels.len() as u32,
+            mip_level_count: mip_count,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            format: LAYER_FORMAT,
+            usage,
             view_formats: &[],
         });
-        for (i, l) in levels.iter().enumerate() {
-            self.gpu.queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &texture,
-                    mip_level: i as u32,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                &l.rgba,
-                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * l.width), rows_per_image: None },
-                wgpu::Extent3d { width: l.width, height: l.height, depth_or_array_layers: 1 },
-            );
+        self.gpu.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &img.rgba,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * img.width), rows_per_image: None },
+            wgpu::Extent3d { width: img.width, height: img.height, depth_or_array_layers: 1 },
+        );
+        if mip_count > 1 {
+            self.generate_mips_gpu(&texture, w, h, mip_count, None);
         }
         let view = texture.create_view(&Default::default());
         let bind = self.make_bind(&view);
         self.textures.insert(id, Tex { texture, bind, size: (img.width, img.height) });
+    }
+
+    /// Generate mip levels `1..mip_count` directly on the GPU (and optionally render mip 0
+    /// from `mip0_draw` in the same command buffer submission).
+    fn generate_mips_gpu(&mut self, texture: &wgpu::Texture, w: u32, h: u32, mip_count: u32, mip0_draw: Option<Draw>) {
+        let mut draws: Vec<Draw> = Vec::with_capacity(mip_count as usize);
+        if let Some(d0) = mip0_draw {
+            draws.push(d0);
+        }
+        for level in 1..mip_count {
+            let dw = (w >> level).max(1) as f64;
+            let dh = (h >> level).max(1) as f64;
+            draws.push(Draw::new(MODE_TEXTURE, Rect::new(0.0, 0.0, dw, dh), v2(dw, dh)));
+        }
+        if draws.is_empty() {
+            return;
+        }
+        let mut bytes = vec![0u8; (draws.len() as u64 * DRAW_STRIDE) as usize];
+        for (i, d) in draws.iter().enumerate() {
+            let at = i * DRAW_STRIDE as usize;
+            bytes[at..at + std::mem::size_of::<Draw>()].copy_from_slice(bytemuck::bytes_of(d));
+        }
+        self.gpu.queue.write_buffer(&self.uniforms, 0, &bytes);
+        self.pipeline(LAYER_FORMAT);
+
+        let level_views: Vec<wgpu::TextureView> = (0..mip_count)
+            .map(|level| {
+                texture.create_view(&wgpu::TextureViewDescriptor {
+                    base_mip_level: level,
+                    mip_level_count: Some(1),
+                    ..Default::default()
+                })
+            })
+            .collect();
+        let src_binds: Vec<wgpu::BindGroup> = (0..mip_count.saturating_sub(1))
+            .map(|level| self.make_bind(&level_views[level as usize]))
+            .collect();
+
+        let mut enc = self.gpu.device.create_command_encoder(&Default::default());
+        let mut draw_idx = 0usize;
+        if mip0_draw.is_some() {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("kairo-wallpaper-mip0"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &level_views[0],
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.pipelines[&LAYER_FORMAT]);
+            pass.set_bind_group(0, &self.uniform_bind, &[0]);
+            pass.set_bind_group(1, &self.textures[&TexId::Dummy].bind, &[]);
+            pass.draw(0..6, 0..1);
+            draw_idx += 1;
+        }
+        for level in 1..mip_count {
+            let offset = (draw_idx as u64 * DRAW_STRIDE) as u32;
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("kairo-mip-gen"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &level_views[level as usize],
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.pipelines[&LAYER_FORMAT]);
+            pass.set_bind_group(0, &self.uniform_bind, &[offset]);
+            pass.set_bind_group(1, &src_binds[(level - 1) as usize], &[]);
+            pass.draw(0..6, 0..1);
+            draw_idx += 1;
+        }
+        self.gpu.queue.submit([enc.finish()]);
+    }
+
+    /// Render a built-in procedural wallpaper and its full mip chain on the GPU and cache it.
+    fn ensure_wallpaper_gpu(&mut self, index: usize) -> (u32, u32) {
+        let tex_id = TexId::Wallpaper(index);
+        if let Some(existing) = self.textures.get(&tex_id) {
+            return existing.size;
+        }
+        let (w, h) = (1920u32, 1200u32);
+        let mip_count = (w.max(h).ilog2() + 1).min(12);
+        let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("kairo-wallpaper"),
+            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            mip_level_count: mip_count,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: LAYER_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let draw = wallpaper_draw(index, w, h);
+        self.generate_mips_gpu(&texture, w, h, mip_count, Some(draw));
+        let view = texture.create_view(&Default::default());
+        let bind = self.make_bind(&view);
+        self.textures.insert(tex_id, Tex { texture, bind, size: (w, h) });
+        (w, h)
     }
 
     /// Upload a BGRA video frame into a reusable texture.
@@ -387,8 +497,12 @@ impl Renderer {
     pub fn prepare(&mut self, style: &Style, rec: &Recording, package_dir: Option<&Path>) {
         if self.background.as_ref() != Some(&style.background) {
             self.background = Some(style.background.clone());
-            let img = match &style.background {
-                Background::Wallpaper { id } => Some(art::wallpaper(id, 1920, 1200)),
+            match &style.background {
+                Background::Wallpaper { id } => {
+                    let index = art::WALLPAPERS.iter().position(|wp| wp.0 == id).unwrap_or(0);
+                    let (w, h) = self.ensure_wallpaper_gpu(index);
+                    self.background_size = v2(w as f64, h as f64);
+                }
                 Background::Image { path } => {
                     // Relative paths live inside the package (imported images).
                     let p = Path::new(path);
@@ -396,15 +510,16 @@ impl Renderer {
                         Some(dir) if p.is_relative() => dir.join(p),
                         _ => p.to_path_buf(),
                     };
-                    Image::from_png(&full).ok()
+                    if let Ok(img) = Image::from_png(&full) {
+                        self.background_size = v2(img.width as f64, img.height as f64);
+                        self.upload(TexId::Background, &img, true);
+                    } else {
+                        self.textures.remove(&TexId::Background);
+                    }
                 }
-                _ => None,
-            };
-            if let Some(img) = img {
-                self.background_size = v2(img.width as f64, img.height as f64);
-                self.upload(TexId::Background, &img, true);
-            } else {
-                self.textures.remove(&TexId::Background);
+                _ => {
+                    self.textures.remove(&TexId::Background);
+                }
             }
         }
         let skin_key = match style.cursor.skin {
@@ -498,7 +613,19 @@ impl Renderer {
         match &style.background {
             Background::Gradient { angle, stops } => main.push((gradient_draw(full, size, *angle, stops), TexId::Dummy)),
             Background::Color { color } => main.push((gradient_draw(full, size, 0.0, &[(*color, 0.0)]), TexId::Dummy)),
-            _ if self.textures.contains_key(&TexId::Background) => {
+            Background::Wallpaper { id } => {
+                let index = art::WALLPAPERS.iter().position(|wp| wp.0 == id).unwrap_or(0);
+                let tex_id = TexId::Wallpaper(index);
+                if self.textures.contains_key(&tex_id) {
+                    let mut d = Draw::new(MODE_TEXTURE, full, size);
+                    d.uv = r4(cover_uv(self.background_size, size));
+                    d.p2[0] = bg_blur;
+                    main.push((d, tex_id));
+                } else {
+                    main.push((gradient_draw(full, size, 0.0, &[(Color::rgb(30, 30, 34), 0.0)]), TexId::Dummy));
+                }
+            }
+            Background::Image { .. } if self.textures.contains_key(&TexId::Background) => {
                 let mut d = Draw::new(MODE_TEXTURE, full, size);
                 d.uv = r4(cover_uv(self.background_size, size));
                 d.p2[0] = bg_blur;
@@ -804,16 +931,27 @@ fn cover_uv(img: Vec2, target: Vec2) -> Rect {
     crate::engine::scene::centre_crop(img.aspect(), target.aspect())
 }
 
-fn mip_chain(img: &Image) -> Vec<Image> {
-    let mut levels = vec![img.clone()];
-    let mut cur = image::RgbaImage::from_raw(img.width, img.height, img.rgba.clone()).unwrap();
-    while cur.width() > 1 || cur.height() > 1 {
-        let (w, h) = ((cur.width() / 2).max(1), (cur.height() / 2).max(1));
-        cur = image::imageops::resize(&cur, w, h, image::imageops::FilterType::Triangle);
-        levels.push(Image { width: w, height: h, rgba: cur.as_raw().clone() });
-        if levels.len() >= 12 {
-            break;
-        }
-    }
-    levels
+fn wallpaper_draw(index: usize, w: u32, h: u32) -> Draw {
+    let idx = index.min(art::WALLPAPERS.len() - 1);
+    let (_, _, base, blobs) = &art::WALLPAPERS[idx];
+    let light = base.iter().map(|&c| c as f32).sum::<f32>() > 3.0 * 160.0;
+    let phase = idx as f32 * 0.37;
+    let size = v2(w as f64, h as f64);
+    let mut d = Draw::new(MODE_WALLPAPER, Rect::from_min_size(Vec2::ZERO, size), size);
+    d.color = [
+        base[0] as f32 / 255.0,
+        base[1] as f32 / 255.0,
+        base[2] as f32 / 255.0,
+        if light { 1.0 } else { 0.0 },
+    ];
+    let pack = |b: ([u8; 3], f32, f32, f32)| [b.0[0] as f32 / 255.0, b.0[1] as f32 / 255.0, b.0[2] as f32 / 255.0, b.3];
+    d.p0 = pack(blobs[0]);
+    d.p1 = pack(blobs[1]);
+    d.p2 = pack(blobs[2]);
+    d.p3 = pack(blobs[3]);
+    d.stops[0] = [blobs[0].1, blobs[0].2, phase, 0.0];
+    d.stops[1] = [blobs[1].1, blobs[1].2, 0.0, 0.0];
+    d.stops[2] = [blobs[2].1, blobs[2].2, 0.0, 0.0];
+    d.stops[3] = [blobs[3].1, blobs[3].2, 0.0, 0.0];
+    d
 }

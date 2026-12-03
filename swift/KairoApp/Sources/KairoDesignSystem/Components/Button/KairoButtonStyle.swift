@@ -5,6 +5,7 @@ public struct KairoButtonStyle: ButtonStyle {
     public let variant: KairoButtonVariant
     public let size: KairoButtonSize
     public let isIconOnly: Bool
+    public let minWidth: CGFloat?
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -13,11 +14,13 @@ public struct KairoButtonStyle: ButtonStyle {
     public init(
         variant: KairoButtonVariant,
         size: KairoButtonSize = .regular,
-        isIconOnly: Bool = false
+        isIconOnly: Bool = false,
+        minWidth: CGFloat? = nil
     ) {
         self.variant = variant
         self.size = size
         self.isIconOnly = isIconOnly
+        self.minWidth = minWidth
     }
 
     private var baseFill: Color {
@@ -49,12 +52,13 @@ public struct KairoButtonStyle: ButtonStyle {
     }
 
     public func makeBody(configuration: Configuration) -> some View {
+        let iconWidth = minWidth ?? size.height
         configuration.label
             .font(size.font)
             .foregroundStyle(variant.foregroundStyle)
             .frame(
-                minWidth: isIconOnly ? size.height : nil,
-                maxWidth: isIconOnly ? size.height : nil,
+                minWidth: isIconOnly ? iconWidth : minWidth,
+                maxWidth: isIconOnly ? iconWidth : nil,
                 minHeight: size.height,
                 maxHeight: size.height
             )

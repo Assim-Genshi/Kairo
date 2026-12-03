@@ -24,6 +24,8 @@ public final class EditorModel {
     public private(set) var canUndo: Bool = false
     public private(set) var canRedo: Bool = false
     public private(set) var renderRevision: UInt64 = 0
+    public private(set) var previewThumbnail: NSImage?
+    public private(set) var hasRenderedLivePreview: Bool = false
 
     public var selection: EditorSelection = .none {
         didSet {
@@ -85,9 +87,40 @@ public final class EditorModel {
         self.presets = KairoClient.presets()
         self.whisperModels = KairoClient.whisperModels()
         self.exportEstimate = try? handle.estimateExport(project.export)
+        self.previewThumbnail = Self.loadStoredPreviewThumbnail(packagePath: packagePath)
 
         EditorWallpaperCatalog.shared.ensureLoaded()
+        if self.previewThumbnail == nil {
+            loadFallbackPreviewThumbnail()
+        }
         startTickLoop()
+    }
+
+    public func markLivePreviewRendered() {
+        if !hasRenderedLivePreview {
+            hasRenderedLivePreview = true
+        }
+    }
+
+    private static func loadStoredPreviewThumbnail(packagePath: String) -> NSImage? {
+        let previewURL = KairoClient.projectPreviewURL(for: packagePath)
+        guard let data = try? Data(contentsOf: previewURL), !data.isEmpty else {
+            return nil
+        }
+        return NSImage(data: data)
+    }
+
+    private func loadFallbackPreviewThumbnail() {
+        let path = packagePath
+        Task.detached(priority: .userInitiated) {
+            let bytes = try? KairoClient.projectThumbnailPng(path: path, maxWidth: 640)
+            await MainActor.run { [weak self] in
+                guard let self, self.previewThumbnail == nil, let bytes, let image = NSImage(data: bytes) else {
+                    return
+                }
+                self.previewThumbnail = image
+            }
+        }
     }
 
     public func shutdown() {
@@ -100,6 +133,7 @@ public final class EditorModel {
             isRecordingVoiceOver = false
         }
         handle.pause()
+        handle.savePreviewThumbnail()
         handle.saveNow()
     }
 
@@ -535,7 +569,7 @@ public final class EditorModel {
     }
 
     private func reloadProjectFromCore() {
-        if let reloaded = try? handle.loadProject() {
+        if let reloaded = try? handle.loadProject(), reloaded != project {
             project = reloaded
         }
         syncPostMutationMetadata()
@@ -601,17 +635,35 @@ public final class EditorModel {
             isPlaying = tick.isPlaying
             bumpRender()
         }
-        canUndo = tick.canUndo
-        canRedo = tick.canRedo
-        isRecordingVoiceOver = tick.isRecordingVoiceover
-        voiceOverElapsedSeconds = tick.voiceoverElapsedS
-        exposures = tick.exposures
-        isMaskScanning = tick.maskScanBusy
+        if canUndo != tick.canUndo {
+            canUndo = tick.canUndo
+        }
+        if canRedo != tick.canRedo {
+            canRedo = tick.canRedo
+        }
+        if isRecordingVoiceOver != tick.isRecordingVoiceover {
+            isRecordingVoiceOver = tick.isRecordingVoiceover
+        }
+        if abs(voiceOverElapsedSeconds - tick.voiceoverElapsedS) > 0.01 {
+            voiceOverElapsedSeconds = tick.voiceoverElapsedS
+        }
+        if exposures != tick.exposures {
+            exposures = tick.exposures
+        }
+        if isMaskScanning != tick.maskScanBusy {
+            isMaskScanning = tick.maskScanBusy
+        }
 
         let wasTranscribing = isTranscribing
-        isTranscribing = tick.isTranscribing
-        transcribePhase = tick.transcribePhase
-        transcribePermille = tick.transcribePermille
+        if isTranscribing != tick.isTranscribing {
+            isTranscribing = tick.isTranscribing
+        }
+        if transcribePhase != tick.transcribePhase {
+            transcribePhase = tick.transcribePhase
+        }
+        if transcribePermille != tick.transcribePermille {
+            transcribePermille = tick.transcribePermille
+        }
         if wasTranscribing && !isTranscribing {
             captionLines = handle.captionLines()
             whisperModels = KairoClient.whisperModels()

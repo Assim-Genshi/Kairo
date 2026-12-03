@@ -116,7 +116,7 @@ struct KairoSegmentButton<Value: Hashable & Sendable>: View {
         .onHover { hovering in
             isHovered = hovering
         }
-        .help(option.accessibilityLabel)
+        .kairoTooltip(option.accessibilityLabel)
         .accessibilityLabel(option.accessibilityLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

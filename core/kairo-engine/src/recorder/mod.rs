@@ -601,6 +601,15 @@ impl Recorder {
             proj.style.camera = crate::project::model::CameraStyle { zoom_scale: proj.style.camera.zoom_scale, hide: false, ..cs };
         }
         pkg.save_project(&proj)?;
+        // Store a low-quality first-frame preview image inside the package so
+        // the Project Library and Editor open instantaneously without decoding video first.
+        if let Ok(gpu) = crate::render::Gpu::headless() {
+            let _ = crate::session::devices::generate_project_preview_with_gpu(
+                &pkg.root,
+                gpu,
+                crate::session::devices::PREVIEW_MAX_WIDTH,
+            );
+        }
         Ok(())
     }
 }

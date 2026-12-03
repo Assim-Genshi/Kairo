@@ -1,21 +1,43 @@
 import SwiftUI
 import KairoDesignSystem
+import KairoKit
 
-/// Root 3-row Studio Editor layout:
-/// - Row 1 (Top): Left Sidebar controls + Right live 60fps Metal preview canvas
-/// - Row 2 (Middle): Video editor transport, editing, preset, and export toolbar
-/// - Row 3 (Bottom): Synchronized multi-track timeline
+/// Root Studio Editor layout:
+/// - Top: Transparent custom title bar (`EditorTitleBarView`) with Lights-managed traffic lights
+/// - Row 1: Left Sidebar controls + Right live 60fps Metal preview canvas
+/// - Row 2: Video editor transport, editing, and timeline zoom toolbar
+/// - Row 3: Synchronized multi-track timeline
 public struct EditorWorkspaceView: View {
     @Bindable private var model: EditorModel
+    private let isFullScreen: Bool
+    private let recentProjectsLoader: @Sendable (Int) -> [ProjectSummaryDto]
+    private let onSelectProject: (String) -> Void
     private let onOpenLibrary: () -> Void
 
-    public init(model: EditorModel, onOpenLibrary: @escaping () -> Void) {
+    public init(
+        model: EditorModel,
+        isFullScreen: Bool = false,
+        recentProjectsLoader: @escaping @Sendable (Int) -> [ProjectSummaryDto] = EditorProjectSwitcherView.defaultRecentProjectsLoader,
+        onSelectProject: @escaping (String) -> Void = { _ in },
+        onOpenLibrary: @escaping () -> Void
+    ) {
         self.model = model
+        self.isFullScreen = isFullScreen
+        self.recentProjectsLoader = recentProjectsLoader
+        self.onSelectProject = onSelectProject
         self.onOpenLibrary = onOpenLibrary
     }
 
     public var body: some View {
         VStack(spacing: 0) {
+            EditorTitleBarView(
+                model: model,
+                isFullScreen: isFullScreen,
+                recentProjectsLoader: recentProjectsLoader,
+                onSelectProject: onSelectProject,
+                onOpenLibrary: onOpenLibrary
+            )
+
             // Row 1 (Top): Left Sidebar + Right Preview Stage
             HStack(spacing: 0) {
                 EditorSidebarView(model: model)
@@ -24,59 +46,40 @@ public struct EditorWorkspaceView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Row 2 (Middle): Video Editor Toolbar
-            EditorToolbarView(model: model, onOpenLibrary: onOpenLibrary)
+            EditorToolbarView(model: model)
 
             // Row 3 (Bottom): Multi-Track Timeline
             EditorTimelineView(model: model)
                 .frame(height: LayoutTokens.Editor.timelineDefaultHeight)
         }
-        .background(ColorTokens.primary)
+        .background {
+            KairoCanvasBackground()
+        }
         .sheet(isPresented: $model.showExportSheet) {
             EditorExportSheetView(model: model)
         }
         .background {
             keyboardShortcutBridges
         }
+        .overlay {
+            KairoTooltipHostView()
+        }
     }
 
-    /// Hidden command-key shortcuts scoped to the active Editor window.
+    /// Hidden command-key shortcuts scoped to the active Editor window,
+    /// sourced from `KairoCommandCatalog` and `KairoShortcuts`.
     private var keyboardShortcutBridges: some View {
-        Group {
-            Button("") { model.togglePlay() }
-                .keyboardShortcut(.space, modifiers: [])
+        let shortcutCommands = KairoCommandCatalog
+            .commands(inScope: .editor)
+            .filter { $0.shortcutName != nil }
 
-            Button("") { model.undo() }
-                .keyboardShortcut("z", modifiers: .command)
-
-            Button("") { model.redo() }
-                .keyboardShortcut("z", modifiers: [.command, .shift])
-
-            Button("") { model.saveNow() }
-                .keyboardShortcut("s", modifiers: .command)
-
-            Button("") {
-                model.refreshExportEstimate()
-                model.showExportSheet = true
-            }
-            .keyboardShortcut("e", modifiers: .command)
-
-            Button("") { model.stepFrame(delta: -1) }
-                .keyboardShortcut(.leftArrow, modifiers: [])
-
-            Button("") { model.stepFrame(delta: 1) }
-                .keyboardShortcut(.rightArrow, modifiers: [])
-
-            Button("") { model.deleteSelection() }
-                .keyboardShortcut(.delete, modifiers: [])
-
-            Button("") {
-                if model.isCropMode {
-                    model.isCropMode = false
-                } else {
-                    model.selection = .none
+        return Group {
+            ForEach(shortcutCommands) { command in
+                Button("") {
+                    KairoCommandDispatcher.shared.dispatch(command.id, editorModel: model)
                 }
+                .kairoKeyboardShortcut(for: command.shortcutName)
             }
-            .keyboardShortcut(.escape, modifiers: [])
         }
         .frame(width: 0, height: 0)
         .opacity(0)

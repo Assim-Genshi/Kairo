@@ -2,12 +2,13 @@
 //! and live microphone level metering.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use kairo_engine::capture::meter::MicMeter;
+use kairo_engine::project::Package;
 use kairo_engine::session::devices::{self, Devices};
 
-use crate::KairoError;
+use crate::{KairoError, shared_gpu};
 
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct DisplayDto {
@@ -107,7 +108,23 @@ pub fn scan_projects(dir: String) -> Vec<ProjectSummaryDto> {
 
 #[uniffi::export]
 pub fn render_project_thumbnail_png(path: String, max_width: u32) -> Result<Vec<u8>, KairoError> {
-    Ok(devices::render_project_thumbnail_png(&PathBuf::from(path), max_width)?)
+    let package_path = PathBuf::from(path);
+    let preview_path = Package::new(&package_path).preview_file();
+    if let Ok(bytes) = std::fs::read(&preview_path)
+        && !bytes.is_empty()
+    {
+        return Ok(bytes);
+    }
+    // Serialize legacy thumbnail backfill so opening a Library with many older
+    // projects reuses the shared GPU cleanly without thrashing Metal/VideoToolbox.
+    static GEN_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    let _guard = GEN_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap_or_else(|e| e.into_inner());
+    let gpu = shared_gpu()?;
+    Ok(devices::load_or_generate_project_preview_with_gpu(
+        &package_path,
+        &gpu,
+        max_width.max(devices::PREVIEW_MAX_WIDTH),
+    )?)
 }
 
 #[uniffi::export]

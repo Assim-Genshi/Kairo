@@ -136,6 +136,7 @@ pub struct EditorSession {
     silence_noted: bool,
     project_changed_since_tick: bool,
     pending_audio_rebuild: bool,
+    preview_dirty: bool,
 }
 
 impl Drop for EditorSession {
@@ -145,6 +146,9 @@ impl Drop for EditorSession {
         }
         if self.dirty_at.is_some() {
             self.save();
+        }
+        if self.preview_dirty || !self.package.preview_file().exists() {
+            self.save_preview_thumbnail();
         }
         self.mask_watch.cancel();
     }
@@ -172,6 +176,7 @@ impl EditorSession {
                 *peaks.lock().unwrap_or_else(|e| e.into_inner()) = Some(p);
             });
         }
+        let preview_dirty = !package.preview_file().exists();
         Ok(EditorSession {
             package,
             project,
@@ -197,6 +202,7 @@ impl EditorSession {
             silence_noted: false,
             project_changed_since_tick: false,
             pending_audio_rebuild: false,
+            preview_dirty,
         })
     }
 
@@ -240,7 +246,7 @@ impl EditorSession {
         }
         self.redo.clear();
         self.last_commit = Some(Instant::now());
-        self.apply_with_options(draft, rebuild_audio);
+        self.apply_with_options(draft, rebuild_audio, false);
     }
 
     pub fn flush_audio_rebuild(&mut self) {
@@ -251,10 +257,10 @@ impl EditorSession {
     }
 
     fn apply(&mut self, p: Project) {
-        self.apply_with_options(p, true);
+        self.apply_with_options(p, true, true);
     }
 
-    fn apply_with_options(&mut self, mut p: Project, rebuild_audio: bool) {
+    fn apply_with_options(&mut self, mut p: Project, rebuild_audio: bool, notify_tick: bool) {
         let audio_changed = p.timeline.slices != self.project.timeline.slices
             || p.timeline.voiceovers != self.project.timeline.voiceovers
             || p.style.audio != self.project.style.audio;
@@ -274,7 +280,10 @@ impl EditorSession {
         }
         self.playhead = self.playhead.min(self.duration());
         self.dirty_at = Some(Instant::now());
-        self.project_changed_since_tick = true;
+        self.preview_dirty = true;
+        if notify_tick {
+            self.project_changed_since_tick = true;
+        }
 
         let tl = &self.project.timeline;
         let exists = match self.selection {
@@ -317,6 +326,24 @@ impl EditorSession {
             self.status = Some(format!("Couldn't save: {e}"));
         }
         self.dirty_at = None;
+    }
+
+    /// Render and persist the low-quality first-frame preview (`preview.jpg`) if the project
+    /// was modified or no stored preview exists yet.
+    pub fn save_preview_thumbnail(&mut self) {
+        if !self.preview_dirty && self.package.preview_file().exists() {
+            return;
+        }
+        let aspect = self.preview.output_aspect().max(0.25);
+        let w = crate::session::devices::PREVIEW_MAX_WIDTH;
+        let h = ((w as f32 / aspect).round() as u32).max(36);
+        self.preview.draw(0.0, (w, h));
+        if let Some((rw, rh, rgba)) = self.preview.read_pixels()
+            && let Ok(bytes) = crate::session::devices::encode_preview_jpeg(rw, rh, &rgba)
+            && self.package.save_preview_bytes(&bytes).is_ok()
+        {
+            self.preview_dirty = false;
+        }
     }
 
     pub fn play(&mut self) {

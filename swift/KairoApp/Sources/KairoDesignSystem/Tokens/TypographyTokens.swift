@@ -13,6 +13,7 @@ public enum TypographyTokens {
     public static let inspectorLabelSize: CGFloat = 12
     public static let monoSmallSize: CGFloat = 11
     public static let windowTitleSize: CGFloat = 16
+    public static let tooltipLabelSize: CGFloat = sectionTitleSize
 
     public static let controlLabel: Font = .system(size: controlLabelSize, weight: .medium)
     public static let controlLabelCompact: Font = .system(size: controlLabelCompactSize, weight: .medium)
@@ -25,4 +26,9 @@ public enum TypographyTokens {
     public static let inspectorLabel: Font = .system(size: inspectorLabelSize, weight: .medium)
     public static let monoSmall: Font = .system(size: monoSmallSize, weight: .medium).monospacedDigit()
     public static let windowTitle: Font = .system(size: windowTitleSize, weight: .semibold)
+    public static let tooltipLabel: Font = .system(size: tooltipLabelSize, weight: .medium)
+
+    public static func shortcutKeycap(size: CGFloat) -> Font {
+        .system(size: size, weight: .semibold)
+    }
 }

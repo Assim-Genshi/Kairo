@@ -1,3 +1,4 @@
+import KeyboardShortcuts
 import SwiftUI
 import XCTest
 @testable import KairoDesignSystem
@@ -74,5 +75,90 @@ final class KairoDesignSystemTests: XCTestCase {
         let iconOnly = KairoSegmentOption(value: "area", icon: .crop, accessibilityLabel: "Selected Area")
         XCTAssertNil(iconOnly.title)
         XCTAssertEqual(iconOnly.accessibilityLabel, "Selected Area")
+    }
+
+    @MainActor
+    func testTrafficLightTokensAndTitleBarAlignment() {
+        XCTAssertEqual(LayoutTokens.Editor.titleBarHeight, LayoutTokens.TrafficLights.bandHeight)
+        XCTAssertEqual(LayoutTokens.TrafficLights.centerY, LayoutTokens.TrafficLights.bandHeight / 2)
+        XCTAssertEqual(LayoutTokens.TrafficLights.clearance(isFullScreen: false), LayoutTokens.TrafficLights.clearance)
+        XCTAssertEqual(LayoutTokens.TrafficLights.clearance(isFullScreen: true), 0)
+        XCTAssertEqual(Lights.centre.x, LayoutTokens.TrafficLights.centerX)
+        XCTAssertEqual(Lights.centre.y, LayoutTokens.TrafficLights.centerY)
+        XCTAssertTrue((5...6).contains(LayoutTokens.Editor.recentProjectsMenuLimit))
+        XCTAssertGreaterThan(LayoutTokens.CanvasBackground.dotSpacing, LayoutTokens.CanvasBackground.dotSize)
+        XCTAssertGreaterThan(LayoutTokens.CanvasBackground.dotSize, 0)
+    }
+
+    @MainActor
+    func testKeyboardShortcutConversionAndFormatting() {
+        let cmdS = KeyboardShortcuts.Shortcut(.s, modifiers: .command)
+        XCTAssertEqual(cmdS.swiftUIKeyEquivalent, KeyEquivalent("s"))
+        XCTAssertEqual(cmdS.swiftUIModifiers, .command)
+        XCTAssertEqual(cmdS.displayString, "⌘S")
+        XCTAssertEqual(cmdS.keyTokens, ["⌘", "S"])
+
+        let shiftCmdE = KeyboardShortcuts.Shortcut(.e, modifiers: [.command, .shift])
+        XCTAssertEqual(shiftCmdE.swiftUIKeyEquivalent, KeyEquivalent("e"))
+        XCTAssertEqual(shiftCmdE.swiftUIModifiers, [.command, .shift])
+        XCTAssertEqual(shiftCmdE.displayString, "⇧⌘E")
+        XCTAssertEqual(shiftCmdE.keyTokens, ["⇧", "⌘", "E"])
+
+        // Layout-independent consistency check for keys that vary across QWERTY/AZERTY.
+        let cmdZ = KeyboardShortcuts.Shortcut.forCharacter("z", modifiers: .command)
+        XCTAssertNotNil(cmdZ)
+        XCTAssertEqual(cmdZ?.swiftUIKeyEquivalent, KeyEquivalent("z"))
+        XCTAssertEqual(cmdZ?.displayString, "⌘Z")
+        XCTAssertEqual(cmdZ?.keyTokens, ["⌘", "Z"])
+
+        let cmdComma = KeyboardShortcuts.Shortcut.forCharacter(",", modifiers: .command)
+        XCTAssertNotNil(cmdComma)
+        XCTAssertEqual(cmdComma?.swiftUIKeyEquivalent, KeyEquivalent(","))
+        XCTAssertEqual(cmdComma?.displayString, "⌘,")
+        XCTAssertEqual(cmdComma?.keyTokens, ["⌘", ","])
+
+        let space = KeyboardShortcuts.Shortcut(.space, modifiers: [])
+        XCTAssertEqual(space.swiftUIKeyEquivalent, .space)
+        XCTAssertEqual(space.swiftUIModifiers, [])
+        XCTAssertEqual(space.keyTokens, ["Space"])
+
+        let leftArrow = KeyboardShortcuts.Shortcut(.leftArrow, modifiers: [])
+        XCTAssertEqual(leftArrow.swiftUIKeyEquivalent, .leftArrow)
+        XCTAssertEqual(leftArrow.keyTokens, ["←"])
+
+        let escape = KeyboardShortcuts.Shortcut(.escape, modifiers: [])
+        XCTAssertEqual(escape.swiftUIKeyEquivalent, .escape)
+        XCTAssertEqual(escape.keyTokens, ["Esc"])
+    }
+
+    @MainActor
+    func testCommandDescriptorPresentationAndTooltip() {
+        let testShortcutName = KeyboardShortcuts.Name(
+            "test.descriptor.\(UUID().uuidString)",
+            default: .init(.p, modifiers: .command)
+        )
+        defer { KeyboardShortcuts.setShortcut(nil, for: testShortcutName) }
+
+        struct StubCommand: KairoCommandDescriptor {
+            let commandIdentifier = "test.play"
+            let title = "Play"
+            let alternateTitle: String? = "Pause"
+            let subtitle = "Toggle playback"
+            let icon: KairoIcon = .play
+            let alternateIcon: KairoIcon? = .pause
+            let shortcutName: KeyboardShortcuts.Name?
+        }
+
+        let command = StubCommand(shortcutName: testShortcutName)
+        let inactive = command.presentation(isActive: false)
+        XCTAssertEqual(inactive.title, "Play")
+        XCTAssertEqual(inactive.icon, .play)
+        XCTAssertEqual(inactive.shortcutDisplay, "⌘P")
+        XCTAssertEqual(inactive.tooltipText, "Toggle playback (⌘P)")
+
+        let active = command.presentation(isActive: true)
+        XCTAssertEqual(active.title, "Pause")
+        XCTAssertEqual(active.icon, .pause)
+        XCTAssertEqual(active.tooltipText, "Toggle playback (⌘P)")
     }
 }

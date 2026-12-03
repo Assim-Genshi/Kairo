@@ -13,8 +13,6 @@ public struct EditorPreviewPaneView: View {
 
     public var body: some View {
         ZStack {
-            ColorTokens.editorStageBackground
-
             GeometryReader { proxy in
                 let available = CGSize(
                     width: max(60, proxy.size.width - SpacingTokens.xl * 2),
@@ -23,14 +21,28 @@ public struct EditorPreviewPaneView: View {
                 let fitted = fittedSize(in: available, aspect: model.outputAspectRatio)
 
                 ZStack {
-                    KairoMetalView(
-                        source: .editor(surfaceId: model.surfaceId, playbackMs: model.playheadMs),
-                        isPlaying: model.isPlaying,
-                        revision: model.renderRevision,
-                        playheadProvider: { [weak model] in
-                            model?.livePlayheadMs() ?? 0
+                    ZStack {
+                        KairoMetalView(
+                            source: .editor(surfaceId: model.surfaceId, playbackMs: model.playheadMs),
+                            isPlaying: model.isPlaying,
+                            revision: model.renderRevision,
+                            playheadProvider: { [weak model] in
+                                model?.livePlayheadMs() ?? 0
+                            },
+                            onFirstFrameRendered: { [weak model] in
+                                model?.markLivePreviewRendered()
+                            }
+                        )
+                        .frame(width: fitted.width, height: fitted.height)
+
+                        if !model.hasRenderedLivePreview, let thumbnail = model.previewThumbnail {
+                            Image(nsImage: thumbnail)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(width: fitted.width, height: fitted.height)
+                                .allowsHitTesting(false)
                         }
-                    )
+                    }
                     .frame(width: fitted.width, height: fitted.height)
                     .clipShape(.rect(cornerRadius: RadiusTokens.sm, style: .continuous))
                     .overlay {

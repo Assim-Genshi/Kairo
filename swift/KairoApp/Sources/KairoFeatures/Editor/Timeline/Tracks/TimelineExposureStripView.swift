@@ -41,8 +41,8 @@ public struct TimelineExposureStripView: View {
                 }
                 .buttonStyle(.plain)
                 .kairoCursor(.pointingHand)
+                .kairoTooltip("Masked content may be visible here — click to cut this span", edge: .top)
                 .offset(x: xStart)
-                .help("Masked content may be visible here — click to cut this span")
             }
         }
         .frame(width: space.contentWidth, height: 24)

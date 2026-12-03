@@ -7,20 +7,24 @@ public enum CaptureSourceMode: String, CaseIterable, Hashable, Codable, Sendable
     case window
     case area
 
-    public var title: String {
+    public var commandID: RecordingToolbarCommandID {
         switch self {
-        case .fullScreen: "Full Screen"
-        case .window: "Window"
-        case .area: "Area"
+        case .fullScreen: .modeFullScreen
+        case .window: .modeWindow
+        case .area: .modeArea
         }
     }
 
+    public var command: RecordingToolbarCommand {
+        RecordingToolbarCatalog.command(for: commandID)
+    }
+
+    public var title: String {
+        command.title
+    }
+
     public var icon: KairoIcon {
-        switch self {
-        case .fullScreen: .fullscreen
-        case .window: .appWindowMac
-        case .area: .crop
-        }
+        command.icon
     }
 
     public static var segmentOptions: [KairoSegmentOption<CaptureSourceMode>] {

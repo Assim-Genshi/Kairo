@@ -32,7 +32,11 @@ public enum KairoClient {
         scanProjects(dir: dir ?? defaultProjectsDirectory)
     }
 
-    public static func projectThumbnailPng(path: String, maxWidth: UInt32 = 480) throws -> Data {
+    public static func projectPreviewURL(for packagePath: String) -> URL {
+        URL(fileURLWithPath: packagePath, isDirectory: true).appendingPathComponent("preview.jpg")
+    }
+
+    public static func projectThumbnailPng(path: String, maxWidth: UInt32 = 640) throws -> Data {
         try renderProjectThumbnailPng(path: path, maxWidth: maxWidth)
     }
 

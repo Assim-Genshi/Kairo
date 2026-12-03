@@ -15,6 +15,8 @@ struct RecordingLiveControlsView: View {
     }
 
     var body: some View {
+        let pauseCommand = RecordingToolbarCatalog.command(for: .togglePause)
+
         HStack(spacing: SpacingTokens.Stack.tight) {
             KairoRecordingTimer(
                 timerText,
@@ -24,12 +26,13 @@ struct RecordingLiveControlsView: View {
 
             HStack(spacing: SpacingTokens.Control.containerItemGap) {
                 KairoSwitch(
-                    icon: .play,
-                    offIcon: .pause,
-                    accessibilityLabel: phase.isPaused ? "Resume Recording" : "Pause Recording",
+                    icon: pauseCommand.alternateIcon ?? .play,
+                    offIcon: pauseCommand.icon,
+                    accessibilityLabel: pauseCommand.resolvedTitle(isActive: phase.isPaused),
                     isOn: pauseBinding,
                     isEmbedded: true
                 )
+                .kairoTooltip(for: pauseCommand, isActive: phase.isPaused, edge: .top)
             }
             .padding(SpacingTokens.Control.containerInset)
             .frame(height: LayoutTokens.Controls.regularHeight)
