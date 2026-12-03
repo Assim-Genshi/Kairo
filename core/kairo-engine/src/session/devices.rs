@@ -114,7 +114,7 @@ pub fn scan_projects(dir: &Path) -> Vec<ProjectEntry> {
     if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {
             let path = e.path();
-            if path.extension().and_then(|x| x.to_str()) != Some(project::EXTENSION) {
+            if !path.extension().and_then(|x| x.to_str()).is_some_and(project::is_package_extension) {
                 continue;
             }
             let pkg = Package::new(&path);
@@ -133,7 +133,7 @@ pub fn scan_projects(dir: &Path) -> Vec<ProjectEntry> {
     out
 }
 
-/// Render a representative thumbnail frame of a `.glide` project as PNG bytes.
+/// Render a representative thumbnail frame of a `.kairo` (or legacy `.glide`) project as PNG bytes.
 pub fn render_project_thumbnail_png(path: &Path, max_width: u32) -> Result<Vec<u8>> {
     let pkg = Package::new(path);
     let (proj, rec) = pkg.load()?;
@@ -149,4 +149,44 @@ pub fn render_project_thumbnail_png(path: &Path, max_width: u32) -> Result<Vec<u
     let mut bytes = Vec::new();
     img.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)?;
     Ok(bytes)
+}
+
+/// Render one of the built-in procedural wallpapers as PNG bytes for inspector swatches.
+pub fn render_wallpaper_thumbnail_png(id: &str, width: u32, height: u32) -> Result<Vec<u8>> {
+    let w = width.clamp(16, 512);
+    let h = height.clamp(16, 512);
+    let img = crate::render::art::wallpaper(id, w, h);
+    let rgba = RgbaImage::from_raw(img.width, img.height, img.rgba).context("building wallpaper thumbnail")?;
+    let mut bytes = Vec::new();
+    rgba.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)?;
+    Ok(bytes)
+}
+
+/// Delete a `.kairo` (or legacy `.glide`) project package directory.
+pub fn delete_project(path: &Path) -> Result<()> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    anyhow::ensure!(project::is_package_extension(ext), "refusing to delete non-project path: {}", path.display());
+    anyhow::ensure!(path.is_dir(), "project package does not exist: {}", path.display());
+    std::fs::remove_dir_all(path).with_context(|| format!("deleting {}", path.display()))?;
+    Ok(())
+}
+
+/// Rename a `.kairo` (or legacy `.glide`) project package folder and its internal project name.
+pub fn rename_project(path: &Path, new_name: &str) -> Result<PathBuf> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    anyhow::ensure!(project::is_package_extension(ext), "refusing to rename non-project path: {}", path.display());
+    let cleaned: String = new_name.trim().chars().map(|c| if matches!(c, '/' | ':' | '\\') { '-' } else { c }).collect();
+    anyhow::ensure!(!cleaned.is_empty() && !cleaned.starts_with('.'), "project name cannot be empty");
+    let dst = path.with_file_name(format!("{cleaned}.{ext}"));
+    if dst == path {
+        return Ok(dst);
+    }
+    anyhow::ensure!(!dst.exists(), "a project named {cleaned:?} already exists");
+    std::fs::rename(path, &dst).with_context(|| format!("renaming {} to {}", path.display(), dst.display()))?;
+    let pkg = Package::new(&dst);
+    if let Ok(mut proj) = pkg.load_project() {
+        proj.name = cleaned;
+        let _ = pkg.save_project(&proj);
+    }
+    Ok(dst)
 }

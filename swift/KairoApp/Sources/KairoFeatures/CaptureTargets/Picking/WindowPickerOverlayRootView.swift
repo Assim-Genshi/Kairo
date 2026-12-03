@@ -17,5 +17,6 @@ struct WindowPickerOverlayRootView: View {
             onCancel: onCancel
         )
         .kairoTranslucent(themeModel.isTranslucent)
+        .kairoIconVariant(themeModel.iconVariant)
     }
 }

@@ -61,4 +61,4 @@ This section is load-bearing. Hover and selection colors have flashed/blinked be
 
 - Use `BorderTokens.hairlineBorder` (`0.5`) everywhere there is a border.
 - Hover on tabs or switches that have no background must only change text/icon color—do not add a hover background fill.
-- Use Kubai Icons (`KairoIcon` / `KairoIconView`, synced via `tools/icons/`) for all iconography. Do not use SF Symbols.
+- Use Kubai Icons (`KairoIcon` / `KairoIconView`, backed by `KubaiIcons`) for all iconography. Do not use SF Symbols.

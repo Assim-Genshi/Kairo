@@ -1,5 +1,7 @@
+import AppKit
 import CoreGraphics
 import Foundation
+import SwiftUI
 import XCTest
 @testable import KairoFeatures
 @testable import KairoDesignSystem
@@ -427,6 +429,216 @@ final class CaptureTargetsTests: XCTestCase {
         let clampedPos = AreaSelectionActionBar.position(for: thinBottom, in: bounds)
         XCTAssertEqual(clampedPos.y, bounds.height - (barHeight / 2) - offset)
     }
+
+    func testHintAndMenuPillsHugContentWidthAndCapAtMaxWidth() {
+        func measuredSize<V: View>(of view: V) -> CGSize {
+            let host = NSHostingView(rootView: view)
+            host.frame = NSRect(x: 0, y: 0, width: 1440, height: 200)
+            host.layoutSubtreeIfNeeded()
+            return host.fittingSize
+        }
+
+        let shortHint = measuredSize(of: KairoHintPill("400 × 300"))
+        XCTAssertGreaterThan(shortHint.width, 40)
+        XCTAssertLessThan(shortHint.width, 160, "Short hint pill should hug content width, got \(shortHint.width)")
+
+        let instructionHint = measuredSize(
+            of: KairoHintPill("Click a window to select it · Esc to cancel", icon: .appWindowMac)
+        )
+        XCTAssertGreaterThan(instructionHint.width, shortHint.width)
+        XCTAssertLessThan(instructionHint.width, LayoutTokens.HintPill.maxWidth, "Instruction hint pill should hug content, got \(instructionHint.width)")
+
+        let longText = String(repeating: "LongWindowTitle ", count: 12)
+        let longHint = measuredSize(of: KairoHintPill(longText, icon: .appWindowMac))
+        XCTAssertLessThanOrEqual(longHint.width, LayoutTokens.HintPill.maxWidth + 1)
+
+        let shortMenu = measuredSize(
+            of: KairoMenuPill("Built-in", icon: .fullscreen) {
+                Button("Built-in") {}
+            }
+        )
+        XCTAssertGreaterThan(shortMenu.width, 60)
+        XCTAssertLessThan(shortMenu.width, 200, "Short menu pill should hug content width, got \(shortMenu.width)")
+
+        let longMenu = measuredSize(
+            of: KairoMenuPill(longText, icon: .appWindowMac) {
+                Button(longText) {}
+            }
+        )
+        XCTAssertLessThanOrEqual(longMenu.width, LayoutTokens.HintPill.maxWidth + 1)
+    }
+
+    func testRecordingClockFormatterMatchesGlideClockAndCountdown() {
+        XCTAssertEqual(RecordingClockFormatter.format(seconds: 0), "00:00")
+        XCTAssertEqual(RecordingClockFormatter.format(seconds: -4), "00:00")
+        XCTAssertEqual(RecordingClockFormatter.format(seconds: .nan), "00:00")
+        XCTAssertEqual(RecordingClockFormatter.format(seconds: 5.9), "00:05")
+        XCTAssertEqual(RecordingClockFormatter.format(seconds: 195.4), "03:15")
+        XCTAssertEqual(RecordingClockFormatter.format(seconds: 3665.2), "1:01:05")
+
+        XCTAssertEqual(RecordingClockFormatter.label(for: .idle), "00:00")
+        XCTAssertEqual(RecordingClockFormatter.label(for: .starting), "00:00")
+        XCTAssertEqual(RecordingClockFormatter.label(for: .countdown(secondsRemaining: 3)), "3")
+        XCTAssertEqual(RecordingClockFormatter.label(for: .recording(elapsedSeconds: 195)), "03:15")
+        XCTAssertEqual(RecordingClockFormatter.label(for: .paused(elapsedSeconds: 195)), "03:15")
+    }
+
+    func testRecordingPhaseTransitionsBlinkOnlyOnceStartedAndPollElapsedClock() async {
+        let session = ClockMockRecordingSession()
+        let starter = GatedRecordingStarter(session: session)
+        let model = RecordingToolbarModel(
+            permissions: MockPermissionChecker(preflightResult: .ready),
+            displayProvider: MockDisplayProvider(currentID: 1, mainID: 1),
+            windowCatalog: MockWindowCatalog(windows: []),
+            preferencesStore: InMemoryPreferencesStore(),
+            recordingStarter: starter,
+            clockPollInterval: .milliseconds(20),
+            onClose: {}
+        )
+
+        XCTAssertEqual(model.phase, .idle)
+        XCTAssertFalse(model.phase.showsRecordingControls)
+        XCTAssertFalse(model.phase.isIndicatorBlinking)
+
+        model.toggleRecording()
+        XCTAssertEqual(model.phase, .starting)
+        XCTAssertTrue(model.phase.showsRecordingControls)
+        XCTAssertFalse(model.phase.isIndicatorBlinking)
+        XCTAssertEqual(model.timerText, "00:00")
+
+        starter.resumeStart()
+        try? await Task.sleep(for: .milliseconds(40))
+
+        XCTAssertTrue(model.phase.isRecording)
+        XCTAssertTrue(model.phase.isIndicatorBlinking)
+
+        session.setElapsed(195.2)
+        try? await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(model.timerText, "03:15")
+
+        model.toggleRecording()
+        try? await Task.sleep(for: .milliseconds(40))
+        XCTAssertEqual(model.phase, .idle)
+        XCTAssertFalse(model.phase.showsRecordingControls)
+        XCTAssertFalse(model.phase.isIndicatorBlinking)
+        XCTAssertTrue(session.didStop)
+    }
+
+    func testCountdownPhaseSequenceAndCancelBeforeStart() async {
+        let session = ClockMockRecordingSession()
+        let starter = MockRecordingStarter(session: session)
+        let model = RecordingToolbarModel(
+            permissions: MockPermissionChecker(preflightResult: .ready),
+            displayProvider: MockDisplayProvider(currentID: 1, mainID: 1),
+            windowCatalog: MockWindowCatalog(windows: []),
+            preferencesStore: InMemoryPreferencesStore(),
+            recordingStarter: starter,
+            countdownTickInterval: .milliseconds(25),
+            clockPollInterval: .milliseconds(20),
+            onClose: {}
+        )
+        model.countdownSeconds = 3
+
+        model.toggleRecording()
+        XCTAssertEqual(model.phase, .countdown(secondsRemaining: 3))
+        XCTAssertTrue(model.phase.showsRecordingControls)
+        XCTAssertFalse(model.phase.isIndicatorBlinking)
+        XCTAssertEqual(model.timerText, "3")
+
+        // Wait for 3 -> 2 -> 1 countdown to launch recording automatically
+        try? await Task.sleep(for: .milliseconds(160))
+        XCTAssertTrue(model.phase.isRecording)
+        XCTAssertTrue(model.phase.isIndicatorBlinking)
+        XCTAssertEqual(starter.startedOptions.count, 1)
+
+        // Stop and verify cancelling mid-countdown aborts before starting another capture
+        model.toggleRecording()
+        model.toggleRecording()
+        XCTAssertEqual(model.phase, .countdown(secondsRemaining: 3))
+        model.closeToolbar()
+        try? await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(model.phase, .idle)
+        XCTAssertEqual(starter.startedOptions.count, 1)
+    }
+
+    func testCenteredToolbarWrapperHasFiniteFittingSize() {
+        let model = RecordingToolbarModel(
+            permissions: MockPermissionChecker(preflightResult: .ready),
+            displayProvider: MockDisplayProvider(currentID: 1, mainID: 1),
+            windowCatalog: MockWindowCatalog(windows: []),
+            preferencesStore: InMemoryPreferencesStore(),
+            recordingStarter: MockRecordingStarter(),
+            onClose: {}
+        )
+        let host = NSHostingView(
+            rootView: RecordingToolbarView(model: model)
+                .frame(maxWidth: .infinity, alignment: .center)
+        )
+        let size = host.fittingSize
+        XCTAssertGreaterThan(size.width, 300)
+        XCTAssertLessThan(size.width, 900)
+        XCTAssertGreaterThan(size.height, 80)
+    }
+
+    func testPauseAndResumeFreezeClockStopBlinkAndSupportStoppingWhilePaused() async {
+        let session = ClockMockRecordingSession()
+        let starter = MockRecordingStarter(session: session)
+        let model = RecordingToolbarModel(
+            permissions: MockPermissionChecker(preflightResult: .ready),
+            displayProvider: MockDisplayProvider(currentID: 1, mainID: 1),
+            windowCatalog: MockWindowCatalog(windows: []),
+            preferencesStore: InMemoryPreferencesStore(),
+            recordingStarter: starter,
+            clockPollInterval: .milliseconds(20),
+            onClose: {}
+        )
+
+        model.toggleRecording()
+        try? await Task.sleep(for: .milliseconds(40))
+        XCTAssertTrue(model.phase.isRecording)
+        XCTAssertTrue(model.phase.isIndicatorBlinking)
+
+        session.setElapsed(12.3)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(model.timerText, "00:12")
+
+        // Engine rejects pause before frames arrive -> stays truthfully in .recording
+        session.setAllowsPause(false)
+        model.togglePause()
+        XCTAssertTrue(model.phase.isRecording)
+        XCTAssertFalse(model.isPaused)
+
+        // Pause once frames are flowing -> stops blinking & freezes clock
+        session.setAllowsPause(true)
+        model.togglePause()
+        XCTAssertTrue(model.isPaused)
+        XCTAssertEqual(model.phase, .paused(elapsedSeconds: 12.3))
+        XCTAssertFalse(model.phase.isIndicatorBlinking)
+        XCTAssertTrue(model.phase.showsRecordingControls)
+        XCTAssertEqual(model.timerText, "00:12")
+
+        // Even if underlying session time changes while paused, UI clock stays frozen
+        session.setElapsed(25.0)
+        try? await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(model.timerText, "00:12")
+
+        // Resume -> blinking restarts and clock resumes polling
+        model.togglePause()
+        XCTAssertFalse(model.isPaused)
+        XCTAssertTrue(model.phase.isRecording)
+        XCTAssertTrue(model.phase.isIndicatorBlinking)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(model.timerText, "00:25")
+
+        // Pause again and stop directly from paused state
+        model.togglePause()
+        XCTAssertTrue(model.isPaused)
+        model.toggleRecording()
+        try? await Task.sleep(for: .milliseconds(40))
+        XCTAssertEqual(model.phase, .idle)
+        XCTAssertFalse(model.isPaused)
+        XCTAssertTrue(session.didStop)
+    }
 }
 
 private struct MockWindowCatalog: WindowCataloging {
@@ -525,9 +737,107 @@ private final class InMemoryPreferencesStore: CapturePreferencesStoring {
 
 private final class MockRecordingStarter: CaptureRecordingStarting, @unchecked Sendable {
     var startedOptions: [RecordOptionsDto] = []
+    private let session: any CaptureRecordingSession
+
+    init(session: any CaptureRecordingSession = MockRecordingSession()) {
+        self.session = session
+    }
+
     func startRecording(options: RecordOptionsDto) async throws -> any CaptureRecordingSession {
         startedOptions.append(options)
-        return MockRecordingSession()
+        return session
+    }
+}
+
+private final class GatedRecordingStarter: CaptureRecordingStarting, @unchecked Sendable {
+    private let session: any CaptureRecordingSession
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<any CaptureRecordingSession, Never>?
+    private var isReleased = false
+
+    init(session: any CaptureRecordingSession) {
+        self.session = session
+    }
+
+    func startRecording(options: RecordOptionsDto) async throws -> any CaptureRecordingSession {
+        await withCheckedContinuation { cont in
+            lock.lock()
+            if isReleased {
+                lock.unlock()
+                cont.resume(returning: session)
+            } else {
+                continuation = cont
+                lock.unlock()
+            }
+        }
+    }
+
+    func resumeStart() {
+        lock.lock()
+        isReleased = true
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume(returning: session)
+    }
+}
+
+private final class ClockMockRecordingSession: CaptureRecordingSession, @unchecked Sendable {
+    private let lock = NSLock()
+    private var elapsed: Double = 0
+    private var paused = false
+    private var allowsPause = true
+    private(set) var didStop = false
+    private(set) var didCancel = false
+
+    func setElapsed(_ seconds: Double) {
+        lock.lock()
+        elapsed = seconds
+        lock.unlock()
+    }
+
+    func setAllowsPause(_ allowed: Bool) {
+        lock.lock()
+        allowsPause = allowed
+        lock.unlock()
+    }
+
+    func elapsedSeconds() -> Double {
+        lock.lock()
+        defer { lock.unlock() }
+        return elapsed
+    }
+
+    func hasFrames() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return allowsPause
+    }
+
+    func isPaused() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return paused
+    }
+
+    func togglePause() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if paused {
+            paused = false
+        } else if allowsPause {
+            paused = true
+        }
+        return paused
+    }
+
+    func stopRecording() async throws -> String {
+        didStop = true
+        return "/tmp/test.glide"
+    }
+
+    func cancelRecording() async {
+        didCancel = true
     }
 }
 

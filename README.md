@@ -7,8 +7,7 @@ Native macOS screen recorder and product-video editor built on a Rust core (`kai
 - `core/kairo-engine` — UI-free Rust backend (frame/spring engine, `wgpu`/Metal compositor, ScreenCaptureKit/AVFoundation capture, VideoToolbox export, Whisper/Apple Speech transcription, and headless session controllers).
 - `core/kairo-core` — UniFFI + C-ABI `CAMetalLayer` bridge compiled into `KairoCore.xcframework`.
 - `swift/KairoKit` — Swift Package wrapping `KairoCore.xcframework`, `Codable` project/settings models, and `KairoMetalView` (`NSViewRepresentable` zero-copy Metal surface).
-- `swift/KairoApp` — Minimal SwiftUI macOS shell wired to `KairoKit` (ready for UI implementation).
-- `tools/icons` — [Kubai Icons](https://icons.kubai.design/docs/) (`kubai-icons`) asset pipeline for exporting crisp SVG icons into `KairoKit` (used instead of SF Symbols).
+- `swift/KairoApp` — SwiftUI macOS shell (`KairoDesignSystem` + `KairoFeatures`), using the native [`KubaiIcons`](https://icons.kubai.design/docs/swift/) Swift package instead of SF Symbols.
 
 ## Building `KairoCore.xcframework`
 
@@ -19,15 +18,6 @@ Native macOS screen recorder and product-video editor built on a Rust core (`kai
 ```
 
 Build artifacts are stored outside the repository in `~/.cache/cargo-target/kairo`.
-
-## Syncing Kubai Icons
-
-```sh
-cd tools/icons
-npm install
-# Add icon names to tools/icons/icons.manifest.json, then run:
-npm run export
-```
 
 ## Credits
 

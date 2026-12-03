@@ -125,6 +125,69 @@ pub struct RectDto {
     pub height: f64,
 }
 
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct WallpaperDto {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Copy, Debug, uniffi::Record)]
+pub struct TimeMapLinkDto {
+    pub pb_start: f64,
+    pub pb_end: f64,
+    pub src_start: f64,
+    pub src_end: f64,
+    pub speed: f64,
+    pub slice_index: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, uniffi::Record)]
+pub struct TypingRangeDto {
+    pub start_source_ms: f64,
+    pub end_source_ms: f64,
+}
+
+#[derive(Clone, Copy, Debug, uniffi::Record)]
+pub struct TrackPeaksDto {
+    pub ready: bool,
+    pub mic_silent: bool,
+    pub system_silent: bool,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct ExportEstimateDto {
+    pub render_width: u32,
+    pub render_height: u32,
+    pub output_width: u32,
+    pub output_height: u32,
+    pub duration_secs: f64,
+    pub estimated_mb: f64,
+    pub effective_codec: String,
+    pub codec_upgraded_to_hevc: bool,
+    pub encoder_downscaled: bool,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CaptionLineDto {
+    pub index: u32,
+    pub start_ms: f64,
+    pub end_ms: f64,
+    pub text: String,
+}
+
+#[uniffi::export]
+pub fn list_wallpapers() -> Vec<WallpaperDto> {
+    kairo_engine::render::art::WALLPAPERS
+        .iter()
+        .map(|w| WallpaperDto { id: w.0.to_string(), name: w.1.to_string() })
+        .collect()
+}
+
+#[uniffi::export]
+pub fn render_wallpaper_thumbnail_png(id: String, width: u32, height: u32) -> Result<Vec<u8>, KairoError> {
+    Ok(kairo_engine::session::devices::render_wallpaper_thumbnail_png(&id, width, height)?)
+}
+
 #[derive(Serialize, Deserialize)]
 struct VersionedProjectEnvelope {
     schema_version: u32,
@@ -200,6 +263,12 @@ impl EditorHandle {
     /// Commit an edited `Project` JSON (either versioned envelope or raw `Project`).
     /// Pass `coalesce = true` while dragging sliders so rapid updates fold into one undo step.
     pub fn commit_project_json(&self, json: String, coalesce: bool) -> Result<(), KairoError> {
+        self.commit_project_json_with_options(json, coalesce, true)
+    }
+
+    /// Commit an edited `Project` JSON with optional deferred audio rebuild (set `rebuild_audio = false`
+    /// while actively dragging clip edges, then call `flush_audio_rebuild()` on drag end).
+    pub fn commit_project_json_with_options(&self, json: String, coalesce: bool, rebuild_audio: bool) -> Result<(), KairoError> {
         let project: Project = if let Ok(env) = serde_json::from_str::<VersionedProjectEnvelope>(&json) {
             if env.schema_version != SCHEMA_VERSION {
                 return Err(KairoError::InvalidArgument {
@@ -211,8 +280,33 @@ impl EditorHandle {
             serde_json::from_str(&json)?
         };
         let mut ed = self.session.lock().unwrap_or_else(|e| e.into_inner());
-        ed.commit(project, coalesce);
+        ed.commit_with_options(project, coalesce, rebuild_audio);
         Ok(())
+    }
+
+    pub fn flush_audio_rebuild(&self) {
+        self.session.lock().unwrap_or_else(|e| e.into_inner()).flush_audio_rebuild();
+    }
+
+    pub fn time_map_links(&self) -> Vec<TimeMapLinkDto> {
+        self.session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .time_map_links()
+            .into_iter()
+            .map(|l| TimeMapLinkDto {
+                pb_start: l.pb_start,
+                pb_end: l.pb_end,
+                src_start: l.src_start,
+                src_end: l.src_end,
+                speed: l.speed,
+                slice_index: (l.slice != usize::MAX).then_some(l.slice as u32),
+            })
+            .collect()
+    }
+
+    pub fn ensure_slices(&self) -> bool {
+        self.session.lock().unwrap_or_else(|e| e.into_inner()).ensure_slices()
     }
 
     /// Import an external asset (e.g. wallpaper image or music track) into the `.glide` package.
@@ -286,6 +380,96 @@ impl EditorHandle {
 
     pub fn add_mask_at_playhead(&self) -> u64 {
         self.session.lock().unwrap_or_else(|e| e.into_inner()).add_mask()
+    }
+
+    pub fn add_layout_at_playhead(&self) -> u64 {
+        self.session.lock().unwrap_or_else(|e| e.into_inner()).add_layout()
+    }
+
+    pub fn pick_zoom_target(&self, zoom_id: u64, norm_x: f64, norm_y: f64) {
+        self.session.lock().unwrap_or_else(|e| e.into_inner()).pick_zoom_target(zoom_id, norm_x, norm_y);
+    }
+
+    pub fn regenerate_auto_zooms(&self) -> u32 {
+        self.session.lock().unwrap_or_else(|e| e.into_inner()).regenerate_auto_zooms() as u32
+    }
+
+    pub fn typing_ranges(&self) -> Vec<TypingRangeDto> {
+        self.session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .typing_ranges()
+            .into_iter()
+            .map(|(start_source_ms, end_source_ms)| TypingRangeDto { start_source_ms, end_source_ms })
+            .collect()
+    }
+
+    pub fn speed_up_typing(&self, speed: f64) -> u32 {
+        self.session.lock().unwrap_or_else(|e| e.into_inner()).speed_up_typing(speed) as u32
+    }
+
+    pub fn caption_lines(&self) -> Vec<CaptionLineDto> {
+        let ed = self.session.lock().unwrap_or_else(|e| e.into_inner());
+        kairo_engine::engine::captions::lines(&ed.rec.transcript)
+            .into_iter()
+            .enumerate()
+            .map(|(i, line)| CaptionLineDto {
+                index: i as u32,
+                start_ms: line.start,
+                end_ms: line.end,
+                text: line.text(),
+            })
+            .collect()
+    }
+
+    pub fn edit_caption_line(&self, line_index: u32, new_text: String) -> Result<(), KairoError> {
+        self.session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .edit_caption_line(line_index as usize, &new_text)?;
+        Ok(())
+    }
+
+    pub fn apply_preset(&self, name: String) -> Result<(), KairoError> {
+        self.session.lock().unwrap_or_else(|e| e.into_inner()).apply_preset(&name)?;
+        Ok(())
+    }
+
+    pub fn estimate_export(&self, settings_json: Option<String>) -> Result<ExportEstimateDto, KairoError> {
+        let settings = match settings_json {
+            Some(ref s) if !s.trim().is_empty() => Some(serde_json::from_str::<ExportSettings>(s)?),
+            _ => None,
+        };
+        let est = self.session.lock().unwrap_or_else(|e| e.into_inner()).estimate_export(settings);
+        let codec_name = match est.effective_codec {
+            kairo_engine::project::model::Codec::H264 => "h264",
+            kairo_engine::project::model::Codec::Hevc => "hevc",
+            kairo_engine::project::model::Codec::Prores => "prores",
+        };
+        Ok(ExportEstimateDto {
+            render_width: est.render_width,
+            render_height: est.render_height,
+            output_width: est.output_width,
+            output_height: est.output_height,
+            duration_secs: est.duration_secs,
+            estimated_mb: est.estimated_mb,
+            effective_codec: codec_name.into(),
+            codec_upgraded_to_hevc: est.codec_upgraded_to_hevc,
+            encoder_downscaled: est.encoder_downscaled,
+        })
+    }
+
+    pub fn track_peaks(&self) -> TrackPeaksDto {
+        use kairo_engine::session::editor::TrackPeaks;
+        let peaks = self.session.lock().unwrap_or_else(|e| e.into_inner()).track_peaks();
+        match peaks {
+            Some(p) => TrackPeaksDto {
+                ready: true,
+                mic_silent: TrackPeaks::silent(p.mic),
+                system_silent: TrackPeaks::silent(p.system),
+            },
+            None => TrackPeaksDto { ready: false, mic_silent: false, system_silent: false },
+        }
     }
 
     pub fn delete_selection(&self, selection: SelectionDto) {

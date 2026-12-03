@@ -2,6 +2,7 @@
 //! The renderer draws a [`Frame`]; nothing here touches the GPU.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use super::animator::{Animator, Target};
 use super::camera;
@@ -14,7 +15,7 @@ use super::sizes::Sizes;
 use super::spring::SpringConfig;
 use super::timemap::TimeMap;
 use super::zoom;
-use crate::project::model::{ClickEffect, Color, LayoutKind, MaskKind, Project, Shadow};
+use crate::project::model::{ClickEffect, Color, CursorTransition, LayoutKind, MaskKind, Project, Shadow};
 use crate::project::recording::Recording;
 
 /// Directional or radial blur for a moving layer.
@@ -176,7 +177,7 @@ pub struct Scene {
     pub project: Project,
     pub sizes: Sizes,
     pub map: TimeMap,
-    events: Events,
+    events: Arc<Events>,
     badges: Vec<Badge>,
     lines: Vec<Line>,
     camera_video: Option<Vec2>,
@@ -194,7 +195,7 @@ impl Scene {
         Scene {
             sizes,
             map,
-            events: Events::new(rec.mouse.clone()),
+            events: Arc::new(Events::new(rec.mouse.clone())),
             badges: keys::badges(&rec.keys, project.style.shortcuts.single_keys),
             lines: captions::lines(&rec.transcript),
             camera_video: rec.meta.camera.as_ref().map(|c| v2(c.width as f64, c.height as f64)),
@@ -206,10 +207,18 @@ impl Scene {
         }
     }
 
-    /// Replace the project (after an edit) and drop cached animation state.
+    /// Replace the project (after an edit) and drop cached animation state without re-cloning mouse events.
     pub fn set_project(&mut self, project: Project, rec: &Recording) {
-        let fps = self.fps;
-        *self = Scene::new(project, rec, fps);
+        let (w, h) = rec.screen_size();
+        let single_keys_changed = project.style.shortcuts.single_keys != self.project.style.shortcuts.single_keys;
+        self.sizes = Sizes::new(&project.style, v2(w, h));
+        self.map = TimeMap::new(&project.timeline.slices, rec.meta.duration_ms);
+        if single_keys_changed {
+            self.badges = keys::badges(&rec.keys, project.style.shortcuts.single_keys);
+        }
+        self.lines = captions::lines(&rec.transcript);
+        self.project = project;
+        self.anim = Anim::new(self.fps);
     }
 
     pub fn fps(&self) -> f64 {
@@ -248,15 +257,52 @@ impl Scene {
 
     fn cursor_values(&mut self, f: i64) -> Vec<f64> {
         let map = &self.map;
+        let slices = &self.project.timeline.slices;
+        let cursor_style = &self.project.style.cursor;
         let cm = CursorModel {
             events: &self.events,
-            style: &self.project.style.cursor,
-            slices: &self.project.timeline.slices,
+            style: cursor_style,
+            slices,
             source_start: map.source_start(),
             source_end: map.source_end().min(self.duration),
         };
+        let dt_ms = 1000.0 / self.fps;
         self.anim.cursor.values_at(f, |pb| {
             let src = map.to_source(pb);
+            if let Some((link_idx, link)) = map.link_with_index_at_playback(pb)
+                && link_idx > 0
+            {
+                let prev = &map.links[link_idx - 1];
+                let has_cut_gap = (link.src_start - prev.src_end).abs() > 1.0;
+                if has_cut_gap {
+                    let transition = slices.get(link.slice).map_or(CursorTransition::default(), |s| s.cursor_transition);
+                    let into_clip = (pb - link.pb_start).max(0.0);
+                    match transition {
+                        CursorTransition::None => {
+                            let p = cm.target(src).unwrap_or_default();
+                            let snap = into_clip < dt_ms;
+                            return Target { values: vec![p.x, p.y, cm.tilt(src)], spring: cm.spring(src), snap };
+                        }
+                        CursorTransition::Glide { duration_ms } if duration_ms > 1.0 && into_clip < duration_ms => {
+                            let from = cm.target(prev.src_end).unwrap_or_default();
+                            let to = cm.target(src).unwrap_or_default();
+                            let u = (into_clip / duration_ms).clamp(0.0, 1.0);
+                            // Quintic smoothstep (C2 continuous: zero velocity & acceleration at endpoints).
+                            let ease = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+                            let pos = Vec2 {
+                                x: from.x + (to.x - from.x) * ease,
+                                y: from.y + (to.y - from.y) * ease,
+                            };
+                            let d_ease = 30.0 * u * u * (1.0 - u) * (1.0 - u);
+                            let vx_per_ms = (to.x - from.x) * d_ease / duration_ms;
+                            let tilt_ratio = if cursor_style.smoothing.is_some() { cursor_style.tilt } else { 0.0 };
+                            let glide_tilt = (vx_per_ms * 12.0 * tilt_ratio).clamp(-20.0, 20.0) + cursor_style.base_rotation;
+                            return Target { values: vec![pos.x, pos.y, glide_tilt], spring: SpringConfig::INSTANT, snap: true };
+                        }
+                        _ => {}
+                    }
+                }
+            }
             let p = cm.target(src).unwrap_or_default();
             Target::new(vec![p.x, p.y, cm.tilt(src)], cm.spring(src))
         })
@@ -652,5 +698,51 @@ mod tests {
         let f = s.frame(1000.0, 1080.0);
         let c = f.cursor.unwrap();
         assert!(f.window.rect.contains(c.pos), "{:?} in {:?}", c.pos, f.window.rect);
+    }
+
+    #[test]
+    fn cursor_transition_glides_across_cut_and_snaps_when_none() {
+        use crate::project::model::Slice;
+        let rec = Recording {
+            meta: RecordingMeta {
+                duration_ms: 10_000.0,
+                screen: VideoTrack { file: "screen.mov".into(), width: 1920, height: 1080, fps: 60.0, offset_ms: 0.0 },
+                scale: 2.0,
+                ..Default::default()
+            },
+            mouse: vec![
+                MouseEvent { t: 0.0, x: 200.0, y: 200.0, kind: MouseKind::Move, button: 0, cursor: 0 },
+                MouseEvent { t: 2000.0, x: 200.0, y: 200.0, kind: MouseKind::Move, button: 0, cursor: 0 },
+                MouseEvent { t: 6000.0, x: 1400.0, y: 800.0, kind: MouseKind::Move, button: 0, cursor: 0 },
+                MouseEvent { t: 9000.0, x: 1400.0, y: 800.0, kind: MouseKind::Move, button: 0, cursor: 0 },
+            ],
+            ..Default::default()
+        };
+
+        let mut glide_proj = Project::default();
+        glide_proj.style.cursor.smoothing = None;
+        glide_proj.style.padding = 0.0;
+        glide_proj.timeline.slices = vec![
+            Slice { id: 1, start: 0.0, end: 2000.0, cursor_transition: CursorTransition::None, ..Default::default() },
+            Slice { id: 2, start: 6000.0, end: 9000.0, cursor_transition: CursorTransition::Glide { duration_ms: 400.0 }, ..Default::default() },
+        ];
+
+        let mut scene = Scene::new(glide_proj, &rec, 60.0);
+        let before = scene.frame(1950.0, 1080.0).cursor.unwrap();
+        let mid = scene.frame(2200.0, 1080.0).cursor.unwrap();
+        let after = scene.frame(2450.0, 1080.0).cursor.unwrap();
+        assert!(mid.pos.x > before.pos.x + 200.0 && mid.pos.x < after.pos.x - 200.0, "expected midpoint glide: {:?} -> {:?} -> {:?}", before.pos, mid.pos, after.pos);
+        assert!(mid.velocity.length() > 1.0, "expected motion blur velocity during glide");
+
+        let mut snap_proj = Project::default();
+        snap_proj.style.cursor.smoothing = None;
+        snap_proj.style.padding = 0.0;
+        snap_proj.timeline.slices = vec![
+            Slice { id: 1, start: 0.0, end: 2000.0, cursor_transition: CursorTransition::None, ..Default::default() },
+            Slice { id: 2, start: 6000.0, end: 9000.0, cursor_transition: CursorTransition::None, ..Default::default() },
+        ];
+        let mut snap_scene = Scene::new(snap_proj, &rec, 60.0);
+        let snap_after = snap_scene.frame(2016.0, 1080.0).cursor.unwrap();
+        assert!((snap_after.pos.x - after.pos.x).abs() < 2.0, "expected instant snap: {:?} vs {:?}", snap_after.pos, after.pos);
     }
 }

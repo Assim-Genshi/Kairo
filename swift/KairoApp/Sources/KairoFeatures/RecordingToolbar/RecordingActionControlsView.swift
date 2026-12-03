@@ -1,29 +1,24 @@
 import SwiftUI
 import KairoDesignSystem
 
-/// Secondary Close button followed by the primary Record / Stop action button.
+/// Secondary Cancel button followed by the morphing primary Start Recording / Stop action button.
 struct RecordingActionControlsView: View {
-    let isRecording: Bool
-    let isStarting: Bool
+    let phase: RecordingToolbarPhase
     let onClose: () -> Void
     let onToggleRecording: () -> Void
 
     var body: some View {
         HStack(spacing: SpacingTokens.Stack.tight) {
             KairoButton(
-                icon: .x,
-                accessibilityLabel: "Close Toolbar",
+                "Cancel",
                 variant: .secondary,
                 action: onClose
             )
 
-            KairoButton(
-                isRecording ? "Stop" : "Start Recording",
-                icon: isRecording ? .stop : .record,
-                variant: .primary,
+            RecordingPrimaryButton(
+                phase: phase,
                 action: onToggleRecording
             )
-            .disabled(isStarting)
         }
     }
 }

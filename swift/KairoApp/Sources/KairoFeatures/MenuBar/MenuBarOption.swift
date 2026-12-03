@@ -4,6 +4,9 @@ import KairoDesignSystem
 /// Configuration and option definitions for Kairo's macOS menu bar extra.
 public enum MenuBarOption: Hashable, Sendable {
     case toggleToolbar
+    case openLibrary
+    case openRecording
+    case recentRecordings
     case settings
     case quit
 
@@ -14,6 +17,12 @@ public enum MenuBarOption: Hashable, Sendable {
         switch self {
         case .toggleToolbar:
             isToolbarVisible ? "Hide Toolbar" : "Show Toolbar"
+        case .openLibrary:
+            "Open Library…"
+        case .openRecording:
+            "Open Recording…"
+        case .recentRecordings:
+            "Recent Recordings"
         case .settings:
             "Settings…"
         case .quit:
@@ -24,6 +33,9 @@ public enum MenuBarOption: Hashable, Sendable {
     public var keyEquivalent: String {
         switch self {
         case .toggleToolbar: ""
+        case .openLibrary: "l"
+        case .openRecording: "o"
+        case .recentRecordings: ""
         case .settings: ","
         case .quit: "q"
         }

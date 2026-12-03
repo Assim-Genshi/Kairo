@@ -1,8 +1,8 @@
-//! `.glide` packages: a folder holding the editable project and the
+//! `.kairo` packages: a folder holding the editable project and the
 //! untouched recording.
 //!
 //! ```text
-//! Name.glide/
+//! Name.kairo/
 //!   project.json        style, timeline, export settings
 //!   recording/
 //!     meta.json         what was recorded
@@ -29,7 +29,12 @@ use crate::engine::zoom;
 use model::{DeviceFrame, Project, Slice, Style};
 use recording::{Recording, RecordingMeta, SourceKind};
 
-pub const EXTENSION: &str = "glide";
+pub const EXTENSION: &str = "kairo";
+pub const LEGACY_EXTENSION: &str = "glide";
+
+pub fn is_package_extension(ext: &str) -> bool {
+    ext.eq_ignore_ascii_case(EXTENSION) || ext.eq_ignore_ascii_case(LEGACY_EXTENSION)
+}
 
 #[derive(Clone, Debug)]
 pub struct Package {
@@ -143,10 +148,10 @@ pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 /// Default folder for new projects.
 pub fn projects_dir() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    home.join("Movies").join("Glide")
+    home.join("Movies").join("Kairo")
 }
 
-/// A new, unused package path like `~/Movies/Glide/Recording 2026-10-11 at 11.30.12.glide`.
+/// A new, unused package path like `~/Movies/Kairo/Recording 2026-10-11 at 11.30.12.kairo`.
 pub fn new_package_path(dir: &Path, stamp: &str) -> PathBuf {
     let base = format!("Recording {stamp}");
     let mut path = dir.join(format!("{base}.{EXTENSION}"));

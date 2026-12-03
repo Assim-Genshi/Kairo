@@ -7,4 +7,9 @@ public enum SettingsCopy {
     public static let translucentLabel = "Translucent"
     public static let translucentOff = "Off"
     public static let translucentOn = "On"
+    public static let iconVariantLabel = "Icons"
+    public static let iconVariantOutline = "Outline"
+    public static let iconVariantLineDuo = "Duo"
+    public static let iconVariantFill = "Fill"
+    public static let iconVariantSolidTint = "Tint"
 }

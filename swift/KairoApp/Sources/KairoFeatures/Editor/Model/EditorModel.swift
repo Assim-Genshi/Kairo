@@ -1,0 +1,663 @@
+import AppKit
+import Foundation
+import Observation
+import KairoKit
+
+/// Observable main-actor state and action controller backing a Kairo Editor window.
+/// Coordinates typed `KairoProject` mutations with Rust's `EditorHandle`, live 60fps Metal preview,
+/// multi-track timeline coordinates, audio/caption/voiceover tasks, presets, and export.
+@Observable
+@MainActor
+public final class EditorModel {
+    public let packagePath: String
+    public let surfaceId: UInt64
+
+    public var project: KairoProject
+    public private(set) var recording: KairoRecordingSummary
+    public private(set) var timeMapLinks: [TimeMapLinkDto] = []
+    public private(set) var outputAspectRatio: CGFloat = 16.0 / 9.0
+
+    public var playheadMs: Double = 0
+    public private(set) var durationMs: Double = 0
+    public private(set) var isPlaying: Bool = false
+    public var isLooping: Bool = false
+    public private(set) var canUndo: Bool = false
+    public private(set) var canRedo: Bool = false
+    public private(set) var renderRevision: UInt64 = 0
+
+    public var selection: EditorSelection = .none {
+        didSet {
+            if selection != oldValue, !selection.isNone {
+                isCropMode = false
+            }
+        }
+    }
+    public var activeTab: EditorSidebarTab = .canvas
+    public var isCropMode: Bool = false
+    public var timelineZoom: Double = 1.0
+    public var isFreshRecording: Bool
+    public var showExportSheet: Bool = false
+
+    public private(set) var statusMessage: String?
+    public private(set) var exposures: [ExposureDto] = []
+    public private(set) var isMaskScanning: Bool = false
+    public private(set) var isTranscribing: Bool = false
+    public private(set) var transcribePhase: UInt32 = 0
+    public private(set) var transcribePermille: UInt32 = 0
+    public private(set) var captionLines: [CaptionLineDto] = []
+    public private(set) var typingRanges: [TypingRangeDto] = []
+    public private(set) var trackPeaks: TrackPeaksDto = TrackPeaksDto(ready: false, micSilent: false, systemSilent: false)
+    public private(set) var isRecordingVoiceOver: Bool = false
+    public private(set) var voiceOverElapsedSeconds: Double = 0
+    public private(set) var presets: [PresetDto] = []
+    public private(set) var whisperModels: [WhisperModelDto] = []
+    public private(set) var exportState: EditorExportState = .idle
+    public private(set) var exportEstimate: ExportEstimateDto?
+
+    @ObservationIgnored private let handle: EditorHandle
+    @ObservationIgnored private var tickTask: Task<Void, Never>?
+    @ObservationIgnored private var statusDismissTask: Task<Void, Never>?
+    @ObservationIgnored private var copyOnExportFinish: Bool = false
+    @ObservationIgnored private var lastExportStartedAt: Date = Date()
+    @ObservationIgnored private var lastExportOutputPath: String = ""
+
+    public init(packagePath: String, isFreshRecording: Bool = false) throws {
+        let handle = try EditorHandle.open(packagePath: packagePath)
+        let project = try handle.loadProject()
+        let recording = try handle.loadRecordingSummary()
+
+        self.packagePath = packagePath
+        self.handle = handle
+        self.surfaceId = handle.surfaceId()
+        self.project = project
+        self.recording = recording
+        self.isFreshRecording = isFreshRecording
+
+        self.durationMs = max(1, handle.durationMs())
+        self.playheadMs = handle.playheadMs()
+        self.canUndo = handle.canUndo()
+        self.canRedo = handle.canRedo()
+        self.timeMapLinks = handle.timeMapLinks()
+        self.outputAspectRatio = Self.safeAspect(handle.outputAspect())
+        self.captionLines = handle.captionLines()
+        self.typingRanges = handle.typingRanges()
+        self.trackPeaks = handle.trackPeaks()
+        self.presets = KairoClient.presets()
+        self.whisperModels = KairoClient.whisperModels()
+        self.exportEstimate = try? handle.estimateExport(project.export)
+
+        EditorWallpaperCatalog.shared.ensureLoaded()
+        startTickLoop()
+    }
+
+    public func shutdown() {
+        tickTask?.cancel()
+        tickTask = nil
+        statusDismissTask?.cancel()
+        statusDismissTask = nil
+        if isRecordingVoiceOver {
+            handle.stopVoiceover()
+            isRecordingVoiceOver = false
+        }
+        handle.pause()
+        handle.saveNow()
+    }
+
+    /// Reads the live Rust playhead directly for 60fps `CADisplayLink` Metal rendering
+    /// without triggering SwiftUI observation invalidation.
+    public func livePlayheadMs() -> Double {
+        handle.playheadMs()
+    }
+
+    public var windowTitle: String {
+        let trimmed = project.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? URL(fileURLWithPath: packagePath).deletingPathExtension().lastPathComponent : trimmed
+    }
+
+    public var sourceDurationMs: Double {
+        max(1, recording.meta.durationMs)
+    }
+
+    // MARK: - Selection Lookups
+
+    public var selectedSlice: KairoSlice? {
+        guard case .slice(let id) = selection else { return nil }
+        return project.timeline.slices.first { $0.id == id }
+    }
+
+    public var selectedCutSeamSlice: KairoSlice? {
+        guard case .cutSeam(let id) = selection else { return nil }
+        return project.timeline.slices.first { $0.id == id }
+    }
+
+    public var selectedZoom: KairoZoom? {
+        guard case .zoom(let id) = selection else { return nil }
+        return project.timeline.zooms.first { $0.id == id }
+    }
+
+    public var selectedMask: KairoMask? {
+        guard case .mask(let id) = selection else { return nil }
+        return project.timeline.masks.first { $0.id == id }
+    }
+
+    public var selectedLayout: KairoLayoutRange? {
+        guard case .layout(let id) = selection else { return nil }
+        return project.timeline.layouts.first { $0.id == id }
+    }
+
+    public var selectedVoiceOver: KairoVoiceOver? {
+        guard case .voiceOver(let id) = selection else { return nil }
+        return project.timeline.voiceovers.first { $0.id == id }
+    }
+
+    // MARK: - Project Mutations
+
+    /// Applies an edit to the typed `KairoProject`, commits it to Rust, and triggers an immediate Metal redraw.
+    public func mutateProject(
+        coalesce: Bool = false,
+        rebuildAudio: Bool = true,
+        _ transform: (inout KairoProject) -> Void
+    ) {
+        var draft = project
+        transform(&draft)
+        guard draft != project else { return }
+        project = draft
+        do {
+            try handle.commitProject(draft, coalesce: coalesce, rebuildAudio: rebuildAudio)
+            syncPostMutationMetadata()
+        } catch {
+            postStatus("Could not apply change: \(error.localizedDescription)")
+        }
+    }
+
+    /// Rebuilds the mixed audio buffer after deferred timeline or audio drags complete.
+    public func flushAudioRebuild() {
+        handle.flushAudioRebuild()
+    }
+
+    /// Materializes the implicit full-recording slice before trimming an un-split project.
+    @discardableResult
+    public func ensureSlicesMaterialized() -> Bool {
+        let created = handle.ensureSlices()
+        if created {
+            reloadProjectFromCore()
+        }
+        return created
+    }
+
+    // MARK: - Transport & History
+
+    public func togglePlay() {
+        handle.togglePlay()
+        isPlaying = !isPlaying
+        playheadMs = handle.playheadMs()
+        bumpRender()
+    }
+
+    public func play() {
+        handle.play()
+        isPlaying = true
+        bumpRender()
+    }
+
+    public func pause() {
+        handle.pause()
+        isPlaying = false
+        playheadMs = handle.playheadMs()
+        bumpRender()
+    }
+
+    public func seek(toPlaybackMs ms: Double) {
+        let clamped = min(max(ms, 0), max(durationMs, 0))
+        handle.seekMs(ms: clamped)
+        playheadMs = clamped
+        bumpRender()
+    }
+
+    public func stepFrame(delta: Int) {
+        let fps = max(15.0, recording.meta.screen.fps)
+        let frameMs = 1000.0 / fps
+        pause()
+        seek(toPlaybackMs: playheadMs + Double(delta) * frameMs)
+    }
+
+    public func toggleLoop() {
+        isLooping.toggle()
+        handle.setLooping(looping: isLooping)
+    }
+
+    public func undo() {
+        guard canUndo else { return }
+        handle.undo()
+        reloadProjectFromCore()
+    }
+
+    public func redo() {
+        guard canRedo else { return }
+        handle.redo()
+        reloadProjectFromCore()
+    }
+
+    public func saveNow() {
+        handle.saveNow()
+        postStatus("Saved")
+    }
+
+    // MARK: - Timeline Actions
+
+    public func splitAtPlayhead() {
+        handle.splitAtPlayhead()
+        reloadProjectFromCore()
+        postStatus("Split clip at \(EditorTimecodeFormatter.timecode(ms: playheadMs))")
+    }
+
+    public func addZoomAtPlayhead() {
+        let newID = handle.addZoomAtPlayhead()
+        reloadProjectFromCore()
+        selection = .zoom(newID)
+    }
+
+    public func addZoom(atPlaybackMs playbackMs: Double) {
+        seek(toPlaybackMs: playbackMs)
+        addZoomAtPlayhead()
+    }
+
+    public func addMaskAtPlayhead() {
+        let newID = handle.addMaskAtPlayhead()
+        reloadProjectFromCore()
+        selection = .mask(newID)
+    }
+
+    public func addLayoutAtPlayhead() {
+        guard recording.hasCamera else { return }
+        let newID = handle.addLayoutAtPlayhead()
+        reloadProjectFromCore()
+        selection = .layout(newID)
+    }
+
+    public func deleteSelection() {
+        switch selection {
+        case .none:
+            return
+        case .cutSeam(let sliceID):
+            mutateProject { draft in
+                if let idx = draft.timeline.slices.firstIndex(where: { $0.id == sliceID }) {
+                    draft.timeline.slices[idx].cursorTransition = .none
+                }
+            }
+            selection = .none
+        case .voiceOver(let id):
+            deleteVoiceOver(id: id)
+        case .slice, .zoom, .mask, .layout:
+            handle.deleteSelection(selection: selection.ffiSelection)
+            selection = .none
+            reloadProjectFromCore()
+        }
+    }
+
+    public func deleteVoiceOver(id: UInt64) {
+        mutateProject { draft in
+            draft.timeline.voiceovers.removeAll { $0.id == id }
+        }
+        if case .voiceOver(let current) = selection, current == id {
+            selection = .none
+        }
+    }
+
+    public func cutExposure(_ exposure: ExposureDto) {
+        let didCut = handle.cutExposure(
+            maskId: exposure.maskId,
+            startSourceMs: exposure.startSourceMs,
+            endSourceMs: exposure.endSourceMs
+        )
+        if didCut {
+            reloadProjectFromCore()
+            postStatus("Cut exposed frames")
+        }
+    }
+
+    public func pickZoomTarget(zoomID: UInt64, normX: Double, normY: Double) {
+        handle.pickZoomTarget(zoomId: zoomID, normX: normX, normY: normY)
+        reloadProjectFromCore()
+    }
+
+    public func regenerateAutoZooms() {
+        let count = handle.regenerateAutoZooms()
+        reloadProjectFromCore()
+        postStatus(count == 1 ? "Generated 1 auto-zoom" : "Generated \(count) auto-zooms")
+    }
+
+    public func speedUpTyping(speed: Double) {
+        let count = handle.speedUpTyping(speed: speed)
+        reloadProjectFromCore()
+        if count > 0 {
+            postStatus(String(format: "Sped up %d typing range%@ to %.0f×", count, count == 1 ? "" : "s", speed))
+        } else {
+            postStatus("No typing ranges detected")
+        }
+    }
+
+    // MARK: - Captions & Voice-Over
+
+    public func startTranscription(engine: TranscriptionEngineDto) {
+        handle.startTranscription(engine: engine)
+        isTranscribing = true
+        postStatus("Transcribing audio…")
+    }
+
+    public func editCaptionLine(index: UInt32, newText: String) {
+        do {
+            try handle.editCaptionLine(lineIndex: index, newText: newText)
+            captionLines = handle.captionLines()
+            bumpRender()
+        } catch {
+            postStatus("Caption edit failed: \(error.localizedDescription)")
+        }
+    }
+
+    public func toggleVoiceOverRecording() {
+        if isRecordingVoiceOver {
+            handle.stopVoiceover()
+            isRecordingVoiceOver = false
+            reloadProjectFromCore()
+            postStatus("Voice-over saved")
+        } else {
+            do {
+                try handle.startVoiceover()
+                isRecordingVoiceOver = true
+                voiceOverElapsedSeconds = 0
+            } catch {
+                postStatus("Voice-over error: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    // MARK: - Asset Imports
+
+    public func importImageBackground(from url: URL) {
+        do {
+            let relative = try handle.importAsset(sourcePath: url.path, stem: "background")
+            mutateProject { draft in
+                draft.style.background = .image(path: relative)
+            }
+            postStatus("Imported background image")
+        } catch {
+            postStatus("Could not import image: \(error.localizedDescription)")
+        }
+    }
+
+    public func importDesktopWallpaper() {
+        guard let screen = NSScreen.main ?? NSScreen.screens.first,
+              let url = NSWorkspace.shared.desktopImageURL(for: screen)
+        else {
+            postStatus("Could not read macOS desktop wallpaper")
+            return
+        }
+        importImageBackground(from: url)
+    }
+
+    public func importBackgroundMusic(from url: URL) {
+        do {
+            let relative = try handle.importAsset(sourcePath: url.path, stem: "music")
+            mutateProject { draft in
+                draft.style.audio.music = relative
+            }
+            postStatus("Added background music")
+        } catch {
+            postStatus("Could not import audio: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - Presets
+
+    public func refreshPresets() {
+        presets = KairoClient.presets()
+    }
+
+    public func applyPreset(named name: String) {
+        do {
+            try handle.applyPreset(name: name)
+            reloadProjectFromCore()
+            postStatus("Applied preset “\(name)”")
+        } catch {
+            postStatus("Preset failed: \(error.localizedDescription)")
+        }
+    }
+
+    public func saveCurrentAsPreset(named name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        do {
+            try KairoClient.savePreset(name: trimmed, style: project.style, packageDir: packagePath)
+            refreshPresets()
+            postStatus("Saved preset “\(trimmed)”")
+        } catch {
+            postStatus("Could not save preset: \(error.localizedDescription)")
+        }
+    }
+
+    public func setDefaultPreset(named name: String?) {
+        do {
+            try KairoClient.setDefaultPreset(name: name)
+            refreshPresets()
+            postStatus(name.map { "Default preset: \($0)" } ?? "Cleared default preset")
+        } catch {
+            postStatus("Could not update default preset: \(error.localizedDescription)")
+        }
+    }
+
+    public func deletePreset(named name: String) {
+        do {
+            try KairoClient.deletePreset(name: name)
+            refreshPresets()
+            postStatus("Deleted preset “\(name)”")
+        } catch {
+            postStatus("Could not delete preset: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - Export
+
+    public func refreshExportEstimate(for settings: KairoExportSettings? = nil) {
+        exportEstimate = try? handle.estimateExport(settings ?? project.export)
+    }
+
+    public func startExport(settings: KairoExportSettings? = nil, outputPath: String? = nil, copyWhenDone: Bool = false) {
+        let resolved = settings ?? project.export
+        if resolved != project.export {
+            mutateProject(coalesce: false, rebuildAudio: false) { draft in
+                draft.export = resolved
+            }
+        }
+        copyOnExportFinish = copyWhenDone
+        do {
+            let output = try handle.startExport(settings: resolved, outputPath: outputPath)
+            lastExportStartedAt = Date()
+            lastExportOutputPath = output
+            exportState = .exporting(progress: 0, startedAt: lastExportStartedAt, outputPath: output)
+            isFreshRecording = false
+        } catch {
+            exportState = .failed(error.localizedDescription)
+            postStatus("Export failed: \(error.localizedDescription)")
+        }
+    }
+
+    public func quickExportAndCopy() {
+        startExport(settings: project.export, outputPath: nil, copyWhenDone: true)
+        showExportSheet = true
+    }
+
+    public func cancelExport() {
+        handle.cancelExport()
+        copyOnExportFinish = false
+        exportState = .idle
+        postStatus("Export canceled")
+    }
+
+    public func copyFileToClipboard(path: String) {
+        let url = URL(fileURLWithPath: path)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.writeObjects([url as NSURL])
+        postStatus("Copied file to clipboard")
+    }
+
+    public func revealInFinder(path: String) {
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+
+    public func openExportedFile(path: String) {
+        NSWorkspace.shared.open(URL(fileURLWithPath: path))
+    }
+
+    // MARK: - Coordinate Bridges
+
+    public func previewToRecording(normX: Double, normY: Double) -> KairoVec2? {
+        handle.previewToRecording(normX: normX, normY: normY).map(KairoVec2.init(dto:))
+    }
+
+    public func recordingToPreview(_ rect: KairoRect) -> KairoRect? {
+        handle.recordingToPreview(rect: rect.asRectDto).map(KairoRect.init(dto:))
+    }
+
+    // MARK: - Internal Synchronization
+
+    public func postStatus(_ message: String) {
+        statusMessage = message
+        statusDismissTask?.cancel()
+        statusDismissTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3.5))
+            guard !Task.isCancelled, let self else { return }
+            if self.statusMessage == message {
+                self.statusMessage = nil
+            }
+        }
+    }
+
+    private func reloadProjectFromCore() {
+        if let reloaded = try? handle.loadProject() {
+            project = reloaded
+        }
+        syncPostMutationMetadata()
+        validateSelection()
+    }
+
+    private func syncPostMutationMetadata() {
+        timeMapLinks = handle.timeMapLinks()
+        durationMs = max(1, handle.durationMs())
+        playheadMs = min(handle.playheadMs(), durationMs)
+        canUndo = handle.canUndo()
+        canRedo = handle.canRedo()
+        outputAspectRatio = Self.safeAspect(handle.outputAspect())
+        exportEstimate = try? handle.estimateExport(project.export)
+        bumpRender()
+    }
+
+    private func bumpRender() {
+        renderRevision &+= 1
+    }
+
+    private func validateSelection() {
+        switch selection {
+        case .none:
+            break
+        case .slice(let id):
+            if !project.timeline.slices.contains(where: { $0.id == id }) { selection = .none }
+        case .cutSeam(let id):
+            if !project.timeline.slices.contains(where: { $0.id == id }) { selection = .none }
+        case .zoom(let id):
+            if !project.timeline.zooms.contains(where: { $0.id == id }) { selection = .none }
+        case .mask(let id):
+            if !project.timeline.masks.contains(where: { $0.id == id }) { selection = .none }
+        case .layout(let id):
+            if !project.timeline.layouts.contains(where: { $0.id == id }) { selection = .none }
+        case .voiceOver(let id):
+            if !project.timeline.voiceovers.contains(where: { $0.id == id }) { selection = .none }
+        }
+    }
+
+    private func startTickLoop() {
+        tickTask?.cancel()
+        tickTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled, let self else { break }
+                self.applyTick()
+            }
+        }
+    }
+
+    private func applyTick() {
+        let tick = handle.tick()
+
+        if abs(playheadMs - tick.playheadMs) > 0.5 {
+            playheadMs = tick.playheadMs
+        }
+        let nextDuration = max(1, tick.durationMs)
+        if abs(durationMs - nextDuration) > 0.5 {
+            durationMs = nextDuration
+        }
+        if isPlaying != tick.isPlaying {
+            isPlaying = tick.isPlaying
+            bumpRender()
+        }
+        canUndo = tick.canUndo
+        canRedo = tick.canRedo
+        isRecordingVoiceOver = tick.isRecordingVoiceover
+        voiceOverElapsedSeconds = tick.voiceoverElapsedS
+        exposures = tick.exposures
+        isMaskScanning = tick.maskScanBusy
+
+        let wasTranscribing = isTranscribing
+        isTranscribing = tick.isTranscribing
+        transcribePhase = tick.transcribePhase
+        transcribePermille = tick.transcribePermille
+        if wasTranscribing && !isTranscribing {
+            captionLines = handle.captionLines()
+            whisperModels = KairoClient.whisperModels()
+            bumpRender()
+        }
+
+        if !trackPeaks.ready {
+            let latestPeaks = handle.trackPeaks()
+            if latestPeaks.ready {
+                trackPeaks = latestPeaks
+            }
+        }
+
+        if tick.isExporting {
+            exportState = .exporting(
+                progress: tick.exportProgress,
+                startedAt: lastExportStartedAt,
+                outputPath: lastExportOutputPath
+            )
+        } else if let outcome = tick.exportOutcome {
+            switch outcome {
+            case .succeeded(let stats):
+                exportState = .succeeded(stats)
+                if copyOnExportFinish {
+                    copyOnExportFinish = false
+                    copyFileToClipboard(path: stats.outputPath)
+                }
+            case .failed(let message):
+                exportState = .failed(message)
+                copyOnExportFinish = false
+            }
+        }
+
+        if let status = tick.status {
+            postStatus(status)
+        }
+
+        if tick.projectChanged {
+            reloadProjectFromCore()
+            captionLines = handle.captionLines()
+            typingRanges = handle.typingRanges()
+        }
+    }
+
+    private static func safeAspect(_ raw: Float) -> CGFloat {
+        guard raw.isFinite, raw > 0.1, raw < 10.0 else { return 16.0 / 9.0 }
+        return CGFloat(raw)
+    }
+}

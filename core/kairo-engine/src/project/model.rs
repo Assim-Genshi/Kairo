@@ -463,6 +463,23 @@ impl Style {
     }
 }
 
+/// Cursor-only transition applied when entering a kept slice after a cut gap.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum CursorTransition {
+    /// Instant cut to the incoming clip's cursor position.
+    None,
+    /// Smoothly glide only the cursor from the previous clip's exit position
+    /// to the incoming clip's cursor over `duration_ms` after the cut.
+    Glide { duration_ms: f64 },
+}
+
+impl Default for CursorTransition {
+    fn default() -> Self {
+        CursorTransition::Glide { duration_ms: 350.0 }
+    }
+}
+
 /// A kept piece of the recording. Gaps between slices are cuts.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -477,6 +494,8 @@ pub struct Slice {
     pub hide_cursor: bool,
     /// Follow the raw mouse in this slice.
     pub no_smoothing: bool,
+    /// Cursor-only transition when entering this slice after a cut.
+    pub cursor_transition: CursorTransition,
 }
 
 impl Default for Slice {
@@ -490,6 +509,7 @@ impl Default for Slice {
             system_volume: 1.0,
             hide_cursor: false,
             no_smoothing: false,
+            cursor_transition: CursorTransition::default(),
         }
     }
 }

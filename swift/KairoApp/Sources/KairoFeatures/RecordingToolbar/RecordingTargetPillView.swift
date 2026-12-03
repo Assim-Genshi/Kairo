@@ -16,8 +16,7 @@ struct RecordingTargetPillView: View {
 
     private var showsTargetMenu: Bool {
         !showsHintBanner
-            && !model.isRecording
-            && !model.isStarting
+            && !model.phase.showsRecordingControls
             && (model.sourceMode == .fullScreen || model.sourceMode == .window)
     }
 

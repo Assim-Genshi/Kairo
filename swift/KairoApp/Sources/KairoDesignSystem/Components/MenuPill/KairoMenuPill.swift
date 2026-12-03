@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Standalone floating pill that opens a native menu when clicked, matching `KairoHintPill`'s
-/// translucent/solid surface, hairline reflection border, and visibility transitions.
+/// Standalone floating pill that opens a native menu when clicked, sized tightly to its content
+/// (up to `LayoutTokens.HintPill.maxWidth`) with Kairo's tactile clickable surface styling.
 public struct KairoMenuPill<MenuContent: View>: View {
     private let title: String
     private let icon: KairoIcon?
@@ -12,7 +12,6 @@ public struct KairoMenuPill<MenuContent: View>: View {
     private let onHoverChange: ((Bool) -> Void)?
     private let menuContent: () -> MenuContent
 
-    @Environment(\.kairoIsTranslucent) private var isTranslucent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
@@ -38,41 +37,23 @@ public struct KairoMenuPill<MenuContent: View>: View {
     }
 
     public var body: some View {
-        Menu {
-            menuContent()
-        } label: {
-            pillLabel
-                .padding(.horizontal, LayoutTokens.HintPill.horizontalPadding)
-                .padding(.vertical, LayoutTokens.HintPill.verticalPadding)
-                .contentShape(.rect(cornerRadius: LayoutTokens.HintPill.cornerRadius, style: .continuous))
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .frame(maxWidth: LayoutTokens.HintPill.maxWidth)
-        .background {
-            ZStack {
-                if isTranslucent && isVisible {
-                    VisualEffectBackground(cornerRadius: LayoutTokens.HintPill.cornerRadius)
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                }
-
-                ColorTokens.primary
-                    .opacity(isTranslucent ? TranslucentStyleTokens.tintValue : 1.0)
+        KairoMaxWidthLayout(maxWidth: LayoutTokens.HintPill.maxWidth) {
+            Menu {
+                menuContent()
+            } label: {
+                pillLabel
             }
-            .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isTranslucent)
+            .menuStyle(.button)
+            .buttonStyle(
+                KairoMenuPillButtonStyle(
+                    tone: tone,
+                    isVisible: isVisible,
+                    isHovered: isHovered
+                )
+            )
+            .menuIndicator(.hidden)
+            .fixedSize(horizontal: true, vertical: false)
         }
-        .clipShape(.rect(cornerRadius: LayoutTokens.HintPill.cornerRadius, style: .continuous))
-        .kairoReflectionBorder(
-            cornerRadius: LayoutTokens.HintPill.cornerRadius,
-            bottom: tone.borderBottomColor
-        )
-        .shadow(
-            color: ColorTokens.shadowToolbar,
-            radius: ShadowTokens.toolbarBlur,
-            y: ShadowTokens.toolbarOffsetY
-        )
         .opacity(isVisible ? 1.0 : 0.0)
         .allowsHitTesting(isVisible)
         .accessibilityHidden(!isVisible)

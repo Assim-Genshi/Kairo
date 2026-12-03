@@ -111,6 +111,17 @@ pub fn render_project_thumbnail_png(path: String, max_width: u32) -> Result<Vec<
 }
 
 #[uniffi::export]
+pub fn delete_project(path: String) -> Result<(), KairoError> {
+    Ok(devices::delete_project(&PathBuf::from(path))?)
+}
+
+#[uniffi::export]
+pub fn rename_project(path: String, new_name: String) -> Result<String, KairoError> {
+    let renamed = devices::rename_project(&PathBuf::from(path), &new_name)?;
+    Ok(renamed.to_string_lossy().into_owned())
+}
+
+#[uniffi::export]
 pub fn resize_target_window(window_id: u32, width: f64, height: f64) -> Result<Size2D, KairoError> {
     let (w, h) = kairo_engine::capture::winsize::resize(window_id, width, height)?;
     Ok(Size2D { width: w, height: h })

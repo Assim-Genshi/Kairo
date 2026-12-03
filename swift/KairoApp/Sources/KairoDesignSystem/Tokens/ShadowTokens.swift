@@ -10,4 +10,8 @@ public enum ShadowTokens {
 
     public static let toolbarBlur: CGFloat = controlBlur
     public static let toolbarOffsetY: CGFloat = controlOffsetY
+
+    /// Soft shadow geometry for floating workspace island panels.
+    public static let floatingPanelBlur: CGFloat = 14
+    public static let floatingPanelOffsetY: CGFloat = 4
 }

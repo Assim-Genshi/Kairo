@@ -1,48 +1,50 @@
 import AppKit
-import Foundation
+import KubaiIcons
+import SwiftUI
 
-/// Thread-safe in-memory cache for bundled Kubai SVG icons rendered as template `NSImage`s.
-public final class KairoIconCache: @unchecked Sendable {
+/// In-memory cache for Kubai Line Icons rendered as template `NSImage`s for AppKit surfaces (e.g. menu bar).
+@MainActor
+public final class KairoIconCache {
     public static let shared = KairoIconCache()
 
-    private let lock = NSLock()
-    private var cache: [KairoIcon: NSImage] = [:]
+    private struct CacheKey: Hashable {
+        let icon: KairoIcon
+        let size: CGFloat
+        let strokeWidth: Double
+    }
 
-    /// Resolves the design system's SwiftPM resource bundle from `Contents/Resources` when running
-    /// inside a standalone `.app` bundle, falling back to SwiftPM's `Bundle.module` for CLI/test runs.
-    private static let resourceBundle: Bundle = {
-        let bundleName = "KairoApp_KairoDesignSystem.bundle"
-        if let resourceURL = Bundle.main.resourceURL,
-           let bundle = Bundle(url: resourceURL.appendingPathComponent(bundleName))
-        {
-            return bundle
-        }
-        return Bundle.module
-    }()
+    private var cache: [CacheKey: NSImage] = [:]
 
     private init() {}
 
-    /// Loads (or returns cached) template `NSImage` for a bundled Kubai icon.
-    public func image(for icon: KairoIcon) -> NSImage? {
-        lock.lock()
-        if let cached = cache[icon] {
-            lock.unlock()
+    /// Renders (or returns cached) template `NSImage` for a Kubai icon.
+    public func image(
+        for icon: KairoIcon,
+        size: CGFloat = LayoutTokens.Controls.regularIconSize,
+        strokeWidth: Double = 1.75
+    ) -> NSImage? {
+        let key = CacheKey(icon: icon, size: size, strokeWidth: strokeWidth)
+        if let cached = cache[key] {
             return cached
         }
-        lock.unlock()
 
-        guard let url = Self.resourceBundle.url(forResource: icon.rawValue, withExtension: "svg", subdirectory: "Icons")
-            ?? Self.resourceBundle.url(forResource: icon.rawValue, withExtension: "svg"),
-            let image = NSImage(contentsOf: url)
-        else {
+        let view = KubaiLineIcon(
+            icon,
+            progress: 0,
+            size: size,
+            strokeWidth: strokeWidth,
+            variant: .fill,
+            color: .black
+        )
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2.0
+        guard let image = renderer.nsImage else {
             return nil
         }
 
+        image.size = NSSize(width: size, height: size)
         image.isTemplate = true
-
-        lock.lock()
-        cache[icon] = image
-        lock.unlock()
+        cache[key] = image
         return image
     }
 }

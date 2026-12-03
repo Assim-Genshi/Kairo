@@ -1,8 +1,9 @@
 import SwiftUI
 import KairoDesignSystem
 
-/// Floating bottom recording bar:
-/// `[Handle] [Source Tabs] | [Mic + System Audio] | [Close] [Start Recording]`
+/// Floating bottom recording bar.
+/// - Idle:      `[Handle] [Source Tabs] | [Mic + System Audio] | [Cancel] [Start Recording]`
+/// - Recording: `[Handle] [• 03:15 Timer] [Pause Switch] | [Cancel] [Stop]`
 public struct RecordingToolbarView: View {
     @Bindable var model: RecordingToolbarModel
 
@@ -11,6 +12,10 @@ public struct RecordingToolbarView: View {
 
     public init(model: RecordingToolbarModel) {
         self.model = model
+    }
+
+    private var showsRecordingControls: Bool {
+        model.phase.showsRecordingControls
     }
 
     private var toolbarOuterShadow: some View {
@@ -29,33 +34,53 @@ public struct RecordingToolbarView: View {
             .allowsHitTesting(false)
     }
 
+    private var idleConfigurationControls: some View {
+        HStack(spacing: SpacingTokens.Stack.regular) {
+            KairoSegmentedTabs(
+                selection: $model.sourceMode,
+                options: CaptureSourceMode.segmentOptions,
+                onReselect: model.reselectMode
+            )
+            .disabled(!model.phase.isIdle)
+
+            KairoToolbarDivider()
+
+            RecordingAudioControlsView(
+                isMicEnabled: $model.isMicEnabled,
+                isSystemAudioEnabled: $model.isSystemAudioEnabled,
+                isDisabled: !model.phase.isIdle
+            )
+        }
+    }
+
     public var body: some View {
-        VStack(spacing: LayoutTokens.HintPill.toolbarGap) {
+        VStack(alignment: .center, spacing: LayoutTokens.HintPill.toolbarGap) {
             RecordingTargetPillView(model: model)
 
             HStack(spacing: SpacingTokens.Stack.regular) {
                 KairoDragHandle()
 
-                KairoSegmentedTabs(
-                    selection: $model.sourceMode,
-                    options: CaptureSourceMode.segmentOptions,
-                    onReselect: model.reselectMode
-                )
-                .disabled(model.isRecording || model.isStarting)
-
-                KairoToolbarDivider()
-
-                RecordingAudioControlsView(
-                    isMicEnabled: $model.isMicEnabled,
-                    isSystemAudioEnabled: $model.isSystemAudioEnabled,
-                    isDisabled: model.isRecording || model.isStarting
-                )
+                ZStack {
+                    if showsRecordingControls {
+                        RecordingLiveControlsView(
+                            phase: model.phase,
+                            timerText: model.timerText,
+                            onSetPaused: model.setPaused
+                        )
+                        .fixedSize()
+                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                    } else {
+                        idleConfigurationControls
+                            .fixedSize()
+                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                    }
+                }
+                .clipped()
 
                 KairoToolbarDivider()
 
                 RecordingActionControlsView(
-                    isRecording: model.isRecording,
-                    isStarting: model.isStarting,
+                    phase: model.phase,
                     onClose: model.closeToolbar,
                     onToggleRecording: model.toggleRecording
                 )
@@ -79,6 +104,7 @@ public struct RecordingToolbarView: View {
             .background { toolbarOuterShadow }
         }
         .fixedSize()
+        .animation(reduceMotion ? nil : AnimationTokens.toolbarMorph, value: showsRecordingControls)
         .padding(SpacingTokens.Screen.shadowCanvasPadding)
         .onChange(of: model.sourceMode) { oldValue, newValue in
             model.modeChanged(from: oldValue, to: newValue)

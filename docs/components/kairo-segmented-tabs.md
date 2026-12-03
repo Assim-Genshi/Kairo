@@ -4,12 +4,19 @@
 - `swift/KairoApp/Sources/KairoDesignSystem/Components/SegmentedTabs/KairoSegmentedTabs.swift`
 - `swift/KairoApp/Sources/KairoDesignSystem/Components/SegmentedTabs/KairoSegmentButton.swift`
 - `swift/KairoApp/Sources/KairoDesignSystem/Components/SegmentedTabs/KairoSegmentOption.swift`
+- `swift/KairoApp/Sources/KairoDesignSystem/Components/SegmentedTabs/KairoSegmentedTabsVariant.swift`
+- `swift/KairoApp/Sources/KairoDesignSystem/Components/SegmentedTabs/KairoSegmentedTabsAxis.swift`
 
 ## How It Works
 
-`KairoSegmentedTabs` is a generic single-selection mode switcher (`Value: Hashable & Sendable`) for mutually exclusive choices (such as capture source modes).
+`KairoSegmentedTabs` is a generic single-selection mode switcher (`Value: Hashable & Sendable`) for mutually exclusive choices (such as capture source modes, background modes, and editor sidebar rail tabs).
 
-- **Outer Container Geometry:** Uses `ColorTokens.secondary` fill, `BorderTokens.hairlineBorder` (`0.5pt`), `LayoutTokens.SegmentedTabs.containerRadius` (`12pt`, `.continuous`), `containerInset` (`4pt`), and `frame(height: size.height)` (`40pt` regular / `34pt` compact) so it matches standalone `KairoButton` heights exactly.
+- **Variants (`KairoSegmentedTabsVariant`):**
+  - `.contained` (default): `ColorTokens.secondary` outer container padded by `LayoutTokens.SegmentedTabs.containerInset` with `LayoutTokens.SegmentedTabs.containerRadius` (`style: .continuous`) and concentric inner `itemRadius`.
+  - `.bare`: No container background and no outer padding; the active indicator uses `RadiusTokens.control`.
+- **Orientations (`KairoSegmentedTabsAxis`):**
+  - `.horizontal` (default): `HStack` row matching `size.height` (`LayoutTokens.Controls`), icon beside label.
+  - `.vertical`: `VStack` column with larger stacked icon (`LayoutTokens.SegmentedTabs.verticalIconSize`) above label (`TypographyTokens.verticalSegmentLabel`), used by `EditorSidebarRailView`.
 - **Inner Tab Geometry (`KairoSegmentButton`):**
   - Fills the available inner height (`maxHeight: .infinity`).
   - Concentric inner corner radius: `LayoutTokens.SegmentedTabs.itemRadius` (`12 - 4 = 8pt`, `.continuous`).

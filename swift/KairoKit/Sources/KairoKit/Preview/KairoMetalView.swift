@@ -11,11 +11,23 @@ public enum KairoMetalSource: Equatable {
 }
 
 /// `NSView` backed by a `CAMetalLayer` attached directly to Kairo's shared `wgpu` Metal device
-/// for zero-copy GPU frame presentation.
+/// for zero-copy GPU frame presentation. Drives live playback with `CADisplayLink` so 60fps
+/// video frames render directly on Metal without invalidating the SwiftUI view hierarchy.
 public final class KairoMetalNSView: NSView {
     private var metalSurface: OpaquePointer?
     private var lastPixelSize: (UInt32, UInt32) = (0, 0)
+    private var activeDisplayLink: CADisplayLink?
+    private var displayLinkActive: Bool = false
+
     public var source: KairoMetalSource = .none
+    public var playheadProvider: (() -> Double)?
+
+    public var isDisplayLinkEnabled: Bool = false {
+        didSet {
+            guard isDisplayLinkEnabled != oldValue else { return }
+            updateDisplayLink()
+        }
+    }
 
     public override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -37,10 +49,45 @@ public final class KairoMetalNSView: NSView {
     }
 
     deinit {
+        stopDisplayLink()
         if let surface = metalSurface {
             kairo_metal_surface_destroy(surface)
             metalSurface = nil
         }
+    }
+
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateDisplayLink()
+        if window != nil {
+            renderNow()
+        }
+    }
+
+    private func updateDisplayLink() {
+        if isDisplayLinkEnabled, window != nil {
+            startDisplayLink()
+        } else {
+            stopDisplayLink()
+        }
+    }
+
+    private func startDisplayLink() {
+        guard !displayLinkActive else { return }
+        let link = displayLink(target: self, selector: #selector(handleDisplayLink))
+        link.add(to: .main, forMode: .common)
+        activeDisplayLink = link
+        displayLinkActive = true
+    }
+
+    private func stopDisplayLink() {
+        activeDisplayLink?.invalidate()
+        activeDisplayLink = nil
+        displayLinkActive = false
+    }
+
+    @objc private func handleDisplayLink() {
+        renderNow(useLivePlayhead: true)
     }
 
     private func backingPixelSize() -> (UInt32, UInt32) {
@@ -79,14 +126,15 @@ public final class KairoMetalNSView: NSView {
     }
 
     @discardableResult
-    public func renderNow() -> Bool {
+    public func renderNow(useLivePlayhead: Bool = false) -> Bool {
         guard bounds.width >= 1, bounds.height >= 1 else { return false }
         guard let surface = ensureSurface() else { return false }
         switch source {
         case .none:
             return false
         case .editor(let id, let ms):
-            return kairo_metal_surface_render_editor(surface, id, ms)
+            let playbackMs = useLivePlayhead ? (playheadProvider?() ?? ms) : ms
+            return kairo_metal_surface_render_editor(surface, id, playbackMs)
         case .live(let id):
             return kairo_metal_surface_render_live(surface, id)
         }
@@ -96,19 +144,49 @@ public final class KairoMetalNSView: NSView {
 /// SwiftUI view wrapping `KairoMetalNSView`.
 public struct KairoMetalView: NSViewRepresentable {
     public var source: KairoMetalSource
+    public var isPlaying: Bool
+    public var revision: UInt64
+    public var playheadProvider: (() -> Double)?
 
-    public init(source: KairoMetalSource) {
+    public init(
+        source: KairoMetalSource,
+        isPlaying: Bool = false,
+        revision: UInt64 = 0,
+        playheadProvider: (() -> Double)? = nil
+    ) {
         self.source = source
+        self.isPlaying = isPlaying
+        self.revision = revision
+        self.playheadProvider = playheadProvider
     }
 
     public func makeNSView(context: Context) -> KairoMetalNSView {
         let view = KairoMetalNSView(frame: .zero)
         view.source = source
+        view.playheadProvider = playheadProvider
+        view.isDisplayLinkEnabled = isPlaying
         return view
     }
 
     public func updateNSView(_ nsView: KairoMetalNSView, context: Context) {
+        let sourceChanged = nsView.source != source
+        let revisionChanged = context.coordinator.lastRevision != revision
+        context.coordinator.lastRevision = revision
+
         nsView.source = source
-        nsView.renderNow()
+        nsView.playheadProvider = playheadProvider
+        nsView.isDisplayLinkEnabled = isPlaying
+
+        if !isPlaying || sourceChanged || revisionChanged {
+            nsView.renderNow(useLivePlayhead: isPlaying)
+        }
+    }
+
+    public func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    public final class Coordinator {
+        var lastRevision: UInt64 = 0
     }
 }

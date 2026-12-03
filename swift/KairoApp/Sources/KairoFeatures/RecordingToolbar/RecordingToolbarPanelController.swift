@@ -25,7 +25,8 @@ public final class RecordingToolbarPanelController {
 
     public init(
         visibilityState: ToolbarVisibilityState,
-        themeModel: ThemeSettingsModel? = nil
+        themeModel: ThemeSettingsModel? = nil,
+        onRecordingFinished: ((String) -> Void)? = nil
     ) {
         let resolvedThemeModel = themeModel ?? ThemeSettingsModel()
         self.visibilityState = visibilityState
@@ -53,7 +54,8 @@ public final class RecordingToolbarPanelController {
             windowCatalog: windowCatalog,
             preferencesStore: CapturePreferencesStore(),
             recordingStarter: KairoRecordingStarter(),
-            coordinator: coordinator
+            coordinator: coordinator,
+            onRecordingFinished: onRecordingFinished
         ) {
             visibilityState.hide()
         }
@@ -169,14 +171,21 @@ public final class RecordingToolbarPanelController {
     private func resizeKeepingBottomAnchored() {
         guard let hostingView = panel.contentView else { return }
         hostingView.layoutSubtreeIfNeeded()
-        let newSize = hostingView.fittingSize
-        guard newSize.width > 0, newSize.height > 0 else { return }
+        let fittingSize = hostingView.fittingSize
+        guard fittingSize.width > 0, fittingSize.height > 0 else { return }
         let oldFrame = panel.frame
+        // Never shrink the transparent canvas during recording morphs so the centered toolbar
+        // contracts and expands symmetrically around its horizontal midpoint without window jumps.
+        let targetSize = NSSize(
+            width: max(oldFrame.width, fittingSize.width),
+            height: max(oldFrame.height, fittingSize.height)
+        )
+        guard targetSize != oldFrame.size else { return }
         let newOrigin = NSPoint(
-            x: (oldFrame.midX - (newSize.width / 2)).rounded(),
+            x: (oldFrame.midX - (targetSize.width / 2)).rounded(),
             y: oldFrame.minY
         )
-        panel.setFrame(NSRect(origin: newOrigin, size: newSize), display: true)
+        panel.setFrame(NSRect(origin: newOrigin, size: targetSize), display: true)
     }
 }
 
@@ -185,9 +194,17 @@ private struct RecordingToolbarRootView: View {
     let themeModel: ThemeSettingsModel
     let onLayoutChange: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         RecordingToolbarView(model: model)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .animation(
+                reduceMotion ? nil : AnimationTokens.toolbarMorph,
+                value: model.phase.showsRecordingControls
+            )
             .kairoTranslucent(themeModel.isTranslucent)
+            .kairoIconVariant(themeModel.iconVariant)
             .onChange(of: model.hintBanner) { _, _ in
                 onLayoutChange()
             }
@@ -198,6 +215,9 @@ private struct RecordingToolbarRootView: View {
                 onLayoutChange()
             }
             .onChange(of: model.activeWindowTarget) { _, _ in
+                onLayoutChange()
+            }
+            .onChange(of: model.phase.showsRecordingControls) { _, _ in
                 onLayoutChange()
             }
     }

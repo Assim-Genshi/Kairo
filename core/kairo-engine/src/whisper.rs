@@ -62,7 +62,7 @@ impl Model {
 
 fn models_dir() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    home.join("Library/Application Support/Glide/models")
+    home.join("Library/Application Support/Kairo/models")
 }
 
 /// The largest model already on disk.

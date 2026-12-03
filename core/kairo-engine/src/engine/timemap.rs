@@ -56,11 +56,15 @@ impl TimeMap {
     }
 
     pub fn link_at_playback(&self, pb: f64) -> Option<&Link> {
+        self.link_with_index_at_playback(pb).map(|(_, l)| l)
+    }
+
+    pub fn link_with_index_at_playback(&self, pb: f64) -> Option<(usize, &Link)> {
         if self.links.is_empty() {
             return None;
         }
-        let i = self.links.partition_point(|l| l.pb_end <= pb);
-        Some(&self.links[i.min(self.links.len() - 1)])
+        let i = self.links.partition_point(|l| l.pb_end <= pb).min(self.links.len() - 1);
+        Some((i, &self.links[i]))
     }
 
     /// Source time shown at a playback time.

@@ -17,6 +17,23 @@ struct KairoApp: App {
             EmptyView()
         }
         .commands {
+            CommandGroup(replacing: .newItem) {
+                Button(MenuBarOption.openLibrary.title(isToolbarVisible: true)) {
+                    appDelegate.openLibrary()
+                }
+                .keyboardShortcut(
+                    KeyEquivalent(Character(MenuBarOption.openLibrary.keyEquivalent)),
+                    modifiers: .command
+                )
+
+                Button(MenuBarOption.openRecording.title(isToolbarVisible: true)) {
+                    appDelegate.openRecording()
+                }
+                .keyboardShortcut(
+                    KeyEquivalent(Character(MenuBarOption.openRecording.keyEquivalent)),
+                    modifiers: .command
+                )
+            }
             CommandGroup(replacing: .appSettings) {
                 Button(MenuBarOption.settings.title(isToolbarVisible: true)) {
                     appDelegate.openSettings()

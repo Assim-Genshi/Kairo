@@ -2,14 +2,15 @@
 
 **Files:**
 - `swift/KairoApp/Sources/KairoDesignSystem/Components/MenuPill/KairoMenuPill.swift`
+- `swift/KairoApp/Sources/KairoDesignSystem/Components/MenuPill/KairoMenuPillButtonStyle.swift`
 
 ## How It Works
 
-`KairoMenuPill` is a standalone floating menu pill matching `KairoHintPill`'s geometry, surface, and transition tokens so both pills can share the same reserved toolbar slot (`LayoutTokens.HintPill.slotHeight`) without layout jumps.
+`KairoMenuPill` is a standalone floating menu pill matching `KairoHintPill`'s geometry and visibility slot (`LayoutTokens.HintPill.slotHeight`), sized tightly to its content width via `KairoMaxWidthLayout` (capped at `LayoutTokens.HintPill.maxWidth`).
 
-- **Surface & Theme Alignment:** Reads `@Environment(\.kairoIsTranslucent)` to match Kairo's solid or translucent surface style (`VisualEffectBackground` + `TranslucentStyleTokens.tintValue`), clips to `LayoutTokens.HintPill.cornerRadius` (`style: .continuous`), and applies `kairoReflectionBorder` with `BorderTokens.hairlineBorder` (`0.5pt`).
-- **Native Menu:** Uses SwiftUI `Menu` with `.menuStyle(.button)`, `.buttonStyle(.plain)`, and `.menuIndicator(.hidden)`, replacing the system arrow with Kairo's bundled Kubai `.chevronDown` icon (`LayoutTokens.HintPill.chevronSize`).
-- **Anti-Blink Hover:** Hovering smoothly crossfades leading icon, placeholder text, and trailing chevron opacity over `AnimationTokens.fastAnimation` (150ms) without animating from `Color.clear`.
+- **Clickable Surface (`KairoMenuPillButtonStyle`):** Reads `@Environment(\.kairoIsTranslucent)` to match Kairo's solid or translucent surface style, adds `kairoDepthShade`, `kairoReflectionBorder` (`BorderTokens.hairlineBorder`), elevated `ShadowTokens.controlBlur`, smooth `ColorTokens.hoverWash` lift on hover, and `kairoPressFeedback` scale spring on press.
+- **Native Menu:** Uses SwiftUI `Menu` with `.menuStyle(.button)`, `.buttonStyle(KairoMenuPillButtonStyle(...))`, and `.menuIndicator(.hidden)`, replacing the system arrow with Kairo's bundled Kubai `.chevronDown` icon (`LayoutTokens.HintPill.chevronSize`).
+- **Anti-Blink Hover:** Hovering smoothly crossfades surface hover wash, leading icon, placeholder text, and trailing chevron opacity over `AnimationTokens.fastAnimation` (150ms) without animating from `Color.clear`.
 - **Visibility & Refresh Hook:** Supports `isVisible` opacity transitions (`AnimationTokens.colorTransition`) and an optional `onHoverChange` closure to trigger lazy menu refresh before click.
 
 ## How to Use

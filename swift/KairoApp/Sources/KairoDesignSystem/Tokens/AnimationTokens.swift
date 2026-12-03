@@ -11,6 +11,9 @@ public enum AnimationTokens {
     /// Standard duration for tab selection transitions (300ms).
     public static let tabSelectionDuration: Double = 0.30
 
+    /// Half-cycle duration for the live recording indicator dot pulse.
+    public static let recordingDotBlinkDuration: Double = 0.75
+
     public static let tooltipDelay: Double = 0.45
     public static let modalDuration: Double = 0.22
 
@@ -18,5 +21,7 @@ public enum AnimationTokens {
     public static let colorTransition: Animation = .easeInOut(duration: defaultColorTransitionDuration)
     public static let tabSelection: Animation = .easeInOut(duration: tabSelectionDuration)
     public static let interactiveSpring: Animation = .spring(response: 0.30, dampingFraction: 0.86)
+    public static let toolbarMorph: Animation = .spring(response: 0.34, dampingFraction: 0.88)
+    public static let recordingDotBlink: Animation = .easeInOut(duration: recordingDotBlinkDuration)
     public static let pressScale: CGFloat = 0.97
 }

@@ -81,6 +81,14 @@ public enum ColorTokens {
     /// Shadow color role for floating toolbar panels (matches control/tab shadow).
     public static let shadowToolbar = shadowControl
 
+    /// Soft shadow color role for floating workspace island panels.
+    public static let shadowFloatingPanel = Color.adaptive(
+        light: 0x000000,
+        lightOpacity: 0.10,
+        dark: 0x000000,
+        darkOpacity: 0.45
+    )
+
     // MARK: - Capture Picker Overlay Roles
 
     /// Dimmed backdrop rendered outside the active capture selection.
@@ -94,4 +102,36 @@ public enum ColorTokens {
 
     /// Crisp framing stroke for the active area selection rectangle.
     public static let pickerSelectionBorder = Color.white
+
+    // MARK: - Editor & Timeline Roles
+
+    /// Neutral recessed stage behind the video preview canvas.
+    public static let editorStageBackground = Color.adaptive(light: 0xE6E6EC, dark: 0x0C0C0E)
+
+    /// Subtle elevated card fill used for library cards and timeline headers.
+    public static let editorCardSurface = Color.adaptive(light: 0xF7F7FA, dark: 0x161618)
+
+    /// Background surface for the editor sidebar (rail + inspector pane).
+    public static let sidebarColor = secondary
+
+    /// Main video clip track accent.
+    public static let trackClip = Color(hex: 0x3B82F6)
+
+    /// Zoom keyframe track accent.
+    public static let trackZoom = Color(hex: 0x8B5CF6)
+
+    /// Privacy mask / highlight track accent.
+    public static let trackMask = Color(hex: 0xF59E0B)
+
+    /// Voice-over narration track accent.
+    public static let trackVoiceOver = Color(hex: 0x10B981)
+
+    /// Camera layout override track accent.
+    public static let trackLayout = Color(hex: 0x06B6D4)
+
+    /// Mask exposure warning strip accent.
+    public static let trackWarning = Color(hex: 0xEF4444)
+
+    /// Cut-seam cursor transition badge accent.
+    public static let trackSeam = accentPrimary
 }

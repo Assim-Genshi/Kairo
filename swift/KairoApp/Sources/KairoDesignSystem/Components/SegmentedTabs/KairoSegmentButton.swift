@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// Individual tab item inside `KairoSegmentedTabs`, filling the container's inner height
-/// with a mathematically concentric corner radius (`LayoutTokens.SegmentedTabs.itemRadius`).
+/// Individual tab item inside `KairoSegmentedTabs`, supporting `.contained` / `.bare` variants
+/// and `.horizontal` / `.vertical` axes.
 /// Hover on unselected tabs only shifts text/icon color with no hover background.
 struct KairoSegmentButton<Value: Hashable & Sendable>: View {
     let option: KairoSegmentOption<Value>
     let isSelected: Bool
     let size: KairoButtonSize
+    let variant: KairoSegmentedTabsVariant
+    let axis: KairoSegmentedTabsAxis
     let namespace: Namespace.ID
     let action: () -> Void
 
@@ -20,7 +22,21 @@ struct KairoSegmentButton<Value: Hashable & Sendable>: View {
     }
 
     private var embeddedSide: CGFloat {
-        LayoutTokens.Controls.embeddedItemHeight(for: size.height)
+        switch variant {
+        case .contained:
+            LayoutTokens.Controls.embeddedItemHeight(for: size.height)
+        case .bare:
+            size.height
+        }
+    }
+
+    private var itemRadius: CGFloat {
+        switch variant {
+        case .contained:
+            LayoutTokens.SegmentedTabs.itemRadius
+        case .bare:
+            RadiusTokens.control
+        }
     }
 
     private var activeBorderTop: Color {
@@ -51,20 +67,19 @@ struct KairoSegmentButton<Value: Hashable & Sendable>: View {
                     .opacity(isEnabled && isSelected ? 1.0 : 0.0)
                     .animation(reduceMotion ? nil : AnimationTokens.tabSelection, value: isSelected)
             }
-            .font(TypographyTokens.segmentLabel)
-            .padding(.horizontal, isIconOnly ? 0 : size.horizontalPadding)
-            .frame(
-                minWidth: isIconOnly ? embeddedSide : nil,
-                maxWidth: isIconOnly ? embeddedSide : nil,
-                maxHeight: .infinity
-            )
+            .modifier(SegmentItemFrameModifier(
+                axis: axis,
+                isIconOnly: isIconOnly,
+                embeddedSide: embeddedSide,
+                horizontalPadding: size.horizontalPadding
+            ))
             .background {
                 if reduceMotion {
-                    RoundedRectangle(cornerRadius: LayoutTokens.SegmentedTabs.itemRadius, style: .continuous)
+                    RoundedRectangle(cornerRadius: itemRadius, style: .continuous)
                         .fill(ColorTokens.primary.opacity(isSelected ? 1.0 : 0.0))
-                        .kairoDepthShade(cornerRadius: LayoutTokens.SegmentedTabs.itemRadius, isVisible: isSelected)
+                        .kairoDepthShade(cornerRadius: itemRadius, isVisible: isSelected)
                         .kairoReflectionBorder(
-                            cornerRadius: LayoutTokens.SegmentedTabs.itemRadius,
+                            cornerRadius: itemRadius,
                             top: activeBorderTop,
                             bottom: activeBorderBottom,
                             isVisible: isSelected
@@ -75,11 +90,11 @@ struct KairoSegmentButton<Value: Hashable & Sendable>: View {
                             y: ShadowTokens.controlOffsetY
                         )
                 } else if isSelected {
-                    RoundedRectangle(cornerRadius: LayoutTokens.SegmentedTabs.itemRadius, style: .continuous)
+                    RoundedRectangle(cornerRadius: itemRadius, style: .continuous)
                         .fill(ColorTokens.primary)
-                        .kairoDepthShade(cornerRadius: LayoutTokens.SegmentedTabs.itemRadius)
+                        .kairoDepthShade(cornerRadius: itemRadius)
                         .kairoReflectionBorder(
-                            cornerRadius: LayoutTokens.SegmentedTabs.itemRadius,
+                            cornerRadius: itemRadius,
                             top: activeBorderTop,
                             bottom: activeBorderBottom
                         )
@@ -95,25 +110,68 @@ struct KairoSegmentButton<Value: Hashable & Sendable>: View {
                         )
                 }
             }
-            .contentShape(.rect(cornerRadius: LayoutTokens.SegmentedTabs.itemRadius, style: .continuous))
+            .contentShape(.rect(cornerRadius: itemRadius, style: .continuous))
         }
         .buttonStyle(KairoPressButtonStyle(isPressEnabled: !isSelected, dimsWhenDisabled: false))
         .onHover { hovering in
             isHovered = hovering
         }
+        .help(option.accessibilityLabel)
         .accessibilityLabel(option.accessibilityLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    @ViewBuilder
     private var segmentLabel: some View {
-        HStack(spacing: SpacingTokens.Control.iconGap) {
-            if let icon = option.icon {
-                KairoIconView(icon, size: size.iconSize)
+        switch axis {
+        case .horizontal:
+            HStack(spacing: SpacingTokens.Control.iconGap) {
+                if let icon = option.icon {
+                    KairoIconView(icon, size: size.iconSize)
+                }
+                if let title = option.title {
+                    Text(title)
+                        .lineLimit(1)
+                }
             }
-            if let title = option.title {
-                Text(title)
-                    .lineLimit(1)
+            .font(TypographyTokens.segmentLabel)
+
+        case .vertical:
+            VStack(spacing: LayoutTokens.SegmentedTabs.verticalLabelSpacing) {
+                if let icon = option.icon {
+                    KairoIconView(icon, size: LayoutTokens.SegmentedTabs.verticalIconSize)
+                }
+                if let title = option.title {
+                    Text(title)
+                        .lineLimit(1)
+                }
             }
+            .font(TypographyTokens.verticalSegmentLabel)
+        }
+    }
+}
+
+private struct SegmentItemFrameModifier: ViewModifier {
+    let axis: KairoSegmentedTabsAxis
+    let isIconOnly: Bool
+    let embeddedSide: CGFloat
+    let horizontalPadding: CGFloat
+
+    func body(content: Content) -> some View {
+        switch axis {
+        case .horizontal:
+            content
+                .padding(.horizontal, isIconOnly ? 0 : horizontalPadding)
+                .frame(
+                    minWidth: isIconOnly ? embeddedSide : nil,
+                    maxWidth: isIconOnly ? embeddedSide : nil,
+                    maxHeight: .infinity
+                )
+        case .vertical:
+            content
+                .padding(.horizontal, LayoutTokens.SegmentedTabs.verticalItemPaddingHorizontal)
+                .padding(.vertical, LayoutTokens.SegmentedTabs.verticalItemPaddingVertical)
+                .frame(maxWidth: .infinity)
         }
     }
 }

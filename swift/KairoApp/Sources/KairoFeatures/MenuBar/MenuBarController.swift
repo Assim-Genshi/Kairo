@@ -1,24 +1,41 @@
 import AppKit
 import KairoDesignSystem
+import KairoKit
 
 /// Manages Kairo's system menu bar status item and dropdown actions.
 @MainActor
 public final class MenuBarController: NSObject, NSMenuDelegate {
     private let visibilityState: ToolbarVisibilityState
+    private let onOpenLibrary: () -> Void
+    private let onOpenRecording: () -> Void
+    private let recentProjectsProvider: () -> [ProjectSummaryDto]
+    private let onOpenRecentProject: (String) -> Void
     private let onOpenSettings: () -> Void
     private let onQuit: () -> Void
 
     private let statusItem: NSStatusItem
     private let toggleToolbarItem: NSMenuItem
+    private let openLibraryItem: NSMenuItem
+    private let openRecordingItem: NSMenuItem
+    private let recentRecordingsItem: NSMenuItem
+    private let recentSubmenu: NSMenu
     private let settingsItem: NSMenuItem
     private let quitItem: NSMenuItem
 
     public init(
         visibilityState: ToolbarVisibilityState,
+        onOpenLibrary: @escaping () -> Void = {},
+        onOpenRecording: @escaping () -> Void = {},
+        recentProjectsProvider: @escaping () -> [ProjectSummaryDto] = { [] },
+        onOpenRecentProject: @escaping (String) -> Void = { _ in },
         onOpenSettings: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.visibilityState = visibilityState
+        self.onOpenLibrary = onOpenLibrary
+        self.onOpenRecording = onOpenRecording
+        self.recentProjectsProvider = recentProjectsProvider
+        self.onOpenRecentProject = onOpenRecentProject
         self.onOpenSettings = onOpenSettings
         self.onQuit = onQuit
 
@@ -29,6 +46,22 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
             action: nil,
             keyEquivalent: MenuBarOption.toggleToolbar.keyEquivalent
         )
+        openLibraryItem = NSMenuItem(
+            title: MenuBarOption.openLibrary.title(isToolbarVisible: visibilityState.isVisible),
+            action: nil,
+            keyEquivalent: MenuBarOption.openLibrary.keyEquivalent
+        )
+        openRecordingItem = NSMenuItem(
+            title: MenuBarOption.openRecording.title(isToolbarVisible: visibilityState.isVisible),
+            action: nil,
+            keyEquivalent: MenuBarOption.openRecording.keyEquivalent
+        )
+        recentRecordingsItem = NSMenuItem(
+            title: MenuBarOption.recentRecordings.title(isToolbarVisible: visibilityState.isVisible),
+            action: nil,
+            keyEquivalent: MenuBarOption.recentRecordings.keyEquivalent
+        )
+        recentSubmenu = NSMenu()
         settingsItem = NSMenuItem(
             title: MenuBarOption.settings.title(isToolbarVisible: visibilityState.isVisible),
             action: nil,
@@ -50,6 +83,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         toggleToolbarItem.title = MenuBarOption.toggleToolbar.title(
             isToolbarVisible: visibilityState.isVisible
         )
+        rebuildRecentSubmenu()
     }
 
     private func configureStatusButton() {
@@ -68,6 +102,14 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         toggleToolbarItem.target = self
         toggleToolbarItem.action = #selector(handleToggleToolbar)
 
+        openLibraryItem.target = self
+        openLibraryItem.action = #selector(handleOpenLibrary)
+
+        openRecordingItem.target = self
+        openRecordingItem.action = #selector(handleOpenRecording)
+
+        recentRecordingsItem.submenu = recentSubmenu
+
         settingsItem.target = self
         settingsItem.action = #selector(handleOpenSettings)
 
@@ -78,11 +120,33 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         menu.delegate = self
         menu.addItem(toggleToolbarItem)
         menu.addItem(.separator())
+        menu.addItem(openLibraryItem)
+        menu.addItem(openRecordingItem)
+        menu.addItem(recentRecordingsItem)
+        menu.addItem(.separator())
         menu.addItem(settingsItem)
         menu.addItem(.separator())
         menu.addItem(quitItem)
 
         statusItem.menu = menu
+    }
+
+    private func rebuildRecentSubmenu() {
+        recentSubmenu.removeAllItems()
+        let projects = recentProjectsProvider()
+        if projects.isEmpty {
+            let emptyItem = NSMenuItem(title: "No Recent Recordings", action: nil, keyEquivalent: "")
+            emptyItem.isEnabled = false
+            recentSubmenu.addItem(emptyItem)
+            return
+        }
+        for project in projects {
+            let title = "\(project.name) (\(EditorTimecodeFormatter.compactDuration(ms: project.durationMs)))"
+            let item = NSMenuItem(title: title, action: #selector(handleOpenRecent(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = project.path
+            recentSubmenu.addItem(item)
+        }
     }
 
     private static func makeStatusBarImage() -> NSImage? {
@@ -101,6 +165,19 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func handleToggleToolbar() {
         visibilityState.toggle()
+    }
+
+    @objc private func handleOpenLibrary() {
+        onOpenLibrary()
+    }
+
+    @objc private func handleOpenRecording() {
+        onOpenRecording()
+    }
+
+    @objc private func handleOpenRecent(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String else { return }
+        onOpenRecentProject(path)
     }
 
     @objc private func handleOpenSettings() {

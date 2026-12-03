@@ -15,12 +15,26 @@ use super::player::AudioPreview;
 use super::preview::PreviewRenderer;
 use super::voiceover::VoiceRecorder;
 use crate::engine::geom::{Rect, Vec2, v2};
+use crate::engine::timemap::Link;
 use crate::export::{self, Job, Source, Stats};
 use crate::exposure::Exposure;
-use crate::project::Package;
-use crate::project::model::{ExportSettings, Mask, Project, Slice, VoiceOver, Zoom};
+use crate::project::model::{Codec, ExportFormat, ExportSettings, LayoutKind, LayoutRange, Mask, Project, Slice, VoiceOver, Zoom, ZoomMode};
 use crate::project::recording::Recording;
+use crate::project::{Package, presets};
 use crate::render::Gpu;
+
+#[derive(Clone, Debug)]
+pub struct ExportEstimate {
+    pub render_width: u32,
+    pub render_height: u32,
+    pub output_width: u32,
+    pub output_height: u32,
+    pub duration_secs: f64,
+    pub estimated_mb: f64,
+    pub effective_codec: Codec,
+    pub codec_upgraded_to_hevc: bool,
+    pub encoder_downscaled: bool,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Selection {
@@ -121,6 +135,7 @@ pub struct EditorSession {
     peaks: Arc<Mutex<Option<TrackPeaks>>>,
     silence_noted: bool,
     project_changed_since_tick: bool,
+    pending_audio_rebuild: bool,
 }
 
 impl Drop for EditorSession {
@@ -181,6 +196,7 @@ impl EditorSession {
             peaks,
             silence_noted: false,
             project_changed_since_tick: false,
+            pending_audio_rebuild: false,
         })
     }
 
@@ -205,7 +221,14 @@ impl EditorSession {
     }
 
     pub fn commit(&mut self, draft: Project, allow_coalesce: bool) {
+        self.commit_with_options(draft, allow_coalesce, true);
+    }
+
+    pub fn commit_with_options(&mut self, draft: Project, allow_coalesce: bool, rebuild_audio: bool) {
         if draft == self.project {
+            if rebuild_audio && self.pending_audio_rebuild {
+                self.flush_audio_rebuild();
+            }
             return;
         }
         let coalesce = allow_coalesce && self.last_commit.is_some_and(|t| t.elapsed() < Duration::from_millis(600));
@@ -217,10 +240,21 @@ impl EditorSession {
         }
         self.redo.clear();
         self.last_commit = Some(Instant::now());
-        self.apply(draft);
+        self.apply_with_options(draft, rebuild_audio);
     }
 
-    fn apply(&mut self, mut p: Project) {
+    pub fn flush_audio_rebuild(&mut self) {
+        if self.pending_audio_rebuild {
+            self.pending_audio_rebuild = false;
+            self.audio.rebuild(&self.project, &self.rec, &self.package.root);
+        }
+    }
+
+    fn apply(&mut self, p: Project) {
+        self.apply_with_options(p, true);
+    }
+
+    fn apply_with_options(&mut self, mut p: Project, rebuild_audio: bool) {
         let audio_changed = p.timeline.slices != self.project.timeline.slices
             || p.timeline.voiceovers != self.project.timeline.voiceovers
             || p.style.audio != self.project.style.audio;
@@ -228,6 +262,14 @@ impl EditorSession {
         self.project = p;
         self.preview.set_project(&self.project, &self.rec);
         if audio_changed {
+            if rebuild_audio {
+                self.pending_audio_rebuild = false;
+                self.audio.rebuild(&self.project, &self.rec, &self.package.root);
+            } else {
+                self.pending_audio_rebuild = true;
+            }
+        } else if rebuild_audio && self.pending_audio_rebuild {
+            self.pending_audio_rebuild = false;
             self.audio.rebuild(&self.project, &self.rec, &self.package.root);
         }
         self.playhead = self.playhead.min(self.duration());
@@ -363,6 +405,145 @@ impl EditorSession {
         });
         self.selection = Selection::Mask(new_id);
         new_id
+    }
+
+    pub fn add_layout(&mut self) -> u64 {
+        let src = self.source_at_playhead();
+        let end_limit = self.rec.meta.duration_ms;
+        let mut new_id = 0;
+        self.edit(|p| {
+            let id = p.timeline.new_id();
+            new_id = id;
+            let start = src.max(0.0);
+            let end = (start + 3000.0).min(end_limit).max(start);
+            p.timeline.layouts.push(LayoutRange {
+                id,
+                start,
+                end,
+                kind: LayoutKind::CameraOnly,
+                ..Default::default()
+            });
+        });
+        self.selection = Selection::Layout(new_id);
+        new_id
+    }
+
+    /// Materializes an implicit full-recording slice if `timeline.slices` is empty so
+    /// single-clip recordings can be trimmed cleanly without splitting first.
+    pub fn ensure_slices(&mut self) -> bool {
+        if !self.project.timeline.slices.is_empty() {
+            return false;
+        }
+        let end = self.preview.scene.map.source_end().max(self.rec.meta.duration_ms);
+        if end <= 0.0 {
+            return false;
+        }
+        self.edit(|p| {
+            let id = p.timeline.new_id();
+            p.timeline.slices.push(Slice { id, start: 0.0, end, ..Default::default() });
+        });
+        true
+    }
+
+    pub fn pick_zoom_target(&mut self, zoom_id: u64, norm_x: f64, norm_y: f64) {
+        let sizes = self.preview.scene.sizes;
+        let px_x = norm_x * sizes.output.x;
+        let px_y = norm_y * sizes.output.y;
+        let body = sizes.default_body();
+        let x = ((px_x - sizes.pad - body.x) / body.w.max(1.0)).clamp(0.0, 1.0);
+        let y = ((px_y - sizes.pad - body.y) / body.h.max(1.0)).clamp(0.0, 1.0);
+        self.edit(|p| {
+            if let Some(z) = p.timeline.zooms.iter_mut().find(|z| z.id == zoom_id) {
+                z.mode = ZoomMode::Manual { target: v2(x, y) };
+            }
+        });
+    }
+
+    pub fn regenerate_auto_zooms(&mut self) -> usize {
+        let events = crate::engine::events::Events::new(self.rec.mouse.clone());
+        let dur = self.rec.meta.duration_ms;
+        let mut count = 0;
+        self.edit(|p| {
+            let zooms = crate::engine::zoom::auto_zooms(&events.downs, dur, p.style.default_zoom, &mut p.timeline);
+            count = zooms.len();
+            p.timeline.zooms = zooms;
+        });
+        count
+    }
+
+    pub fn typing_ranges(&self) -> Vec<(f64, f64)> {
+        crate::engine::typing::ranges(&self.rec.keys)
+    }
+
+    pub fn speed_up_typing(&mut self, speed: f64) -> usize {
+        let runs = crate::engine::typing::ranges(&self.rec.keys);
+        if runs.is_empty() {
+            return 0;
+        }
+        let end = self.preview.scene.map.source_end().max(self.rec.meta.duration_ms);
+        let mut count = 0;
+        self.edit(|p| {
+            if p.timeline.slices.is_empty() && end > 0.0 {
+                let id = p.timeline.new_id();
+                p.timeline.slices.push(Slice { id, start: 0.0, end, ..Default::default() });
+            }
+            count = crate::engine::typing::speed_up(&mut p.timeline, &runs, speed);
+        });
+        self.status = Some(format!("Sped up {count} typing section{} to {speed}×", if count == 1 { "" } else { "s" }));
+        count
+    }
+
+    pub fn edit_caption_line(&mut self, line_index: usize, new_text: &str) -> Result<()> {
+        let lines = crate::engine::captions::lines(&self.rec.transcript);
+        let Some(line) = lines.get(line_index) else {
+            return Ok(());
+        };
+        let mut words = self.rec.transcript.clone();
+        crate::engine::captions::edit_line(&mut words, line, new_text);
+        crate::project::write_json(&crate::transcribe::transcript_path(&self.package), &words)?;
+        self.rec.transcript = words;
+        self.preview.set_project(&self.project, &self.rec);
+        self.project_changed_since_tick = true;
+        Ok(())
+    }
+
+    pub fn apply_preset(&mut self, name: &str) -> Result<()> {
+        let found = presets::list()
+            .into_iter()
+            .find(|p| p.name == name)
+            .ok_or_else(|| anyhow::anyhow!("preset {name:?} not found"))?;
+        let style = presets::load(&found)?;
+        self.edit(|p| presets::apply(&mut p.style, &style));
+        self.status = Some(format!("Applied preset “{}”", found.name));
+        Ok(())
+    }
+
+    pub fn estimate_export(&self, settings: Option<ExportSettings>) -> ExportEstimate {
+        let s = settings.unwrap_or(self.project.export);
+        let (rw, rh) = self.preview.scene.sizes.render_size(s.height);
+        let (w, h) = export::output_size(&self.preview.scene.sizes, &s);
+        let secs = self.duration() / 1000.0;
+        let mb = s.estimate_mb(w, h, secs);
+        let effective_codec = s.codec_for(rw, rh);
+        ExportEstimate {
+            render_width: rw,
+            render_height: rh,
+            output_width: w,
+            output_height: h,
+            duration_secs: secs,
+            estimated_mb: mb.max(0.1),
+            effective_codec,
+            codec_upgraded_to_hevc: s.format == ExportFormat::Mp4 && effective_codec != s.codec,
+            encoder_downscaled: (w, h) != (rw, rh),
+        }
+    }
+
+    pub fn track_peaks(&self) -> Option<TrackPeaks> {
+        *self.peaks.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn time_map_links(&self) -> Vec<Link> {
+        self.preview.scene.map.links.clone()
     }
 
     pub fn delete_selection(&mut self, sel: Selection) {

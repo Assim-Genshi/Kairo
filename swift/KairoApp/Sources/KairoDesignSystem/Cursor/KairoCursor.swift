@@ -13,6 +13,10 @@ public enum KairoCursor: Equatable, Sendable {
     case resizeNorthWestSouthEast
     /// Diagonal resize running top-right ↔ bottom-left.
     case resizeNorthEastSouthWest
+    /// Horizontal resize for timeline trim handles.
+    case resizeLeftRight
+    /// Pointing hand for interactive badges and handles.
+    case pointingHand
 
     @MainActor
     public var nsCursor: NSCursor {
@@ -23,6 +27,8 @@ public enum KairoCursor: Equatable, Sendable {
         case .closedHand: .closedHand
         case .resizeNorthWestSouthEast: KairoDiagonalResizeCursor.northWestSouthEast
         case .resizeNorthEastSouthWest: KairoDiagonalResizeCursor.northEastSouthWest
+        case .resizeLeftRight: .resizeLeftRight
+        case .pointingHand: .pointingHand
         }
     }
 }

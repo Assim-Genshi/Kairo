@@ -39,4 +39,10 @@ public enum RadiusTokens {
         inner: control,
         padding: SpacingTokens.Control.toolbarPadding
     )
+
+    /// Outer radius for floating workspace island panels (`control + xs`).
+    public static let floatingPanel: CGFloat = concentricOuter(
+        inner: control,
+        padding: SpacingTokens.xs
+    )
 }

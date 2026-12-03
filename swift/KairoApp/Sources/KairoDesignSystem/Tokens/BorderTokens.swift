@@ -7,4 +7,7 @@ public enum BorderTokens {
 
     /// Width of each line in `KairoToolbarDivider`.
     public static let dividerLine: CGFloat = 0.5
+
+    /// Accent border width for selected chips.
+    public static let selectedBorder: CGFloat = 2
 }

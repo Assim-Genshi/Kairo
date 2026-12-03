@@ -22,13 +22,17 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../KairoKit"),
+        .package(url: "https://github.com/kubai087/kubai-icons-swift", from: "0.21.0"),
     ],
     targets: [
         .target(
             name: "KairoDesignSystem",
+            dependencies: [
+                .product(name: "KubaiIcons", package: "kubai-icons-swift"),
+            ],
             path: "Sources/KairoDesignSystem",
             resources: [
-                .process("Resources"),
+                .copy("Resources/Assets"),
             ]
         ),
         .target(

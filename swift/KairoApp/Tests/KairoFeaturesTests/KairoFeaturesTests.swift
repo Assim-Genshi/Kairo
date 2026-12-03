@@ -64,5 +64,10 @@ final class KairoFeaturesTests: XCTestCase {
         reloaded.isTranslucent = true
         let reloadedTranslucent = ThemeSettingsModel(userDefaults: defaults) { _ in }
         XCTAssertTrue(reloadedTranslucent.isTranslucent)
+        XCTAssertEqual(reloadedTranslucent.iconVariant, .fill)
+
+        reloadedTranslucent.iconVariant = .solidTint
+        let reloadedIconVariant = ThemeSettingsModel(userDefaults: defaults) { _ in }
+        XCTAssertEqual(reloadedIconVariant.iconVariant, .solidTint)
     }
 }

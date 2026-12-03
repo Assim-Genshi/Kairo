@@ -30,63 +30,65 @@ public struct KairoHintPill: View {
     }
 
     public var body: some View {
-        HStack(spacing: SpacingTokens.Stack.tight) {
-            if let icon {
-                KairoIconView(icon, size: LayoutTokens.HintPill.iconSize)
-                    .foregroundStyle(tone.iconColor)
-            }
-
-            Text(message)
-                .font(TypographyTokens.controlLabelCompact)
-                .foregroundStyle(ColorTokens.contentPrimary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if let action {
-                KairoButton(
-                    action.title,
-                    variant: action.variant,
-                    size: .compact,
-                    action: action.handler
-                )
-            }
-
-            if let onDismiss {
-                KairoButton(
-                    icon: .x,
-                    accessibilityLabel: "Dismiss",
-                    variant: .secondary,
-                    size: .compact,
-                    action: onDismiss
-                )
-            }
-        }
-        .padding(.horizontal, LayoutTokens.HintPill.horizontalPadding)
-        .padding(.vertical, LayoutTokens.HintPill.verticalPadding)
-        .frame(maxWidth: LayoutTokens.HintPill.maxWidth)
-        .background {
-            ZStack {
-                if isTranslucent && isVisible {
-                    VisualEffectBackground(cornerRadius: LayoutTokens.HintPill.cornerRadius)
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
+        KairoMaxWidthLayout(maxWidth: LayoutTokens.HintPill.maxWidth) {
+            HStack(spacing: SpacingTokens.Stack.tight) {
+                if let icon {
+                    KairoIconView(icon, size: LayoutTokens.HintPill.iconSize)
+                        .foregroundStyle(tone.iconColor)
                 }
 
-                ColorTokens.primary
-                    .opacity(isTranslucent ? TranslucentStyleTokens.tintValue : 1.0)
+                Text(message)
+                    .font(TypographyTokens.controlLabelCompact)
+                    .foregroundStyle(ColorTokens.contentPrimary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let action {
+                    KairoButton(
+                        action.title,
+                        variant: action.variant,
+                        size: .compact,
+                        action: action.handler
+                    )
+                }
+
+                if let onDismiss {
+                    KairoButton(
+                        icon: .x,
+                        accessibilityLabel: "Dismiss",
+                        variant: .secondary,
+                        size: .compact,
+                        action: onDismiss
+                    )
+                }
             }
-            .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isTranslucent)
+            .padding(.horizontal, LayoutTokens.HintPill.horizontalPadding)
+            .padding(.vertical, LayoutTokens.HintPill.verticalPadding)
+            .frame(minHeight: LayoutTokens.Controls.compactHeight)
+            .background {
+                ZStack {
+                    if isTranslucent && isVisible {
+                        VisualEffectBackground(cornerRadius: LayoutTokens.HintPill.cornerRadius)
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                    }
+
+                    ColorTokens.primary
+                        .opacity(isTranslucent ? TranslucentStyleTokens.tintValue : 1.0)
+                }
+                .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isTranslucent)
+            }
+            .clipShape(.rect(cornerRadius: LayoutTokens.HintPill.cornerRadius, style: .continuous))
+            .kairoReflectionBorder(
+                cornerRadius: LayoutTokens.HintPill.cornerRadius,
+                bottom: tone.borderBottomColor
+            )
+            .shadow(
+                color: ColorTokens.shadowToolbar,
+                radius: ShadowTokens.toolbarBlur,
+                y: ShadowTokens.toolbarOffsetY
+            )
         }
-        .clipShape(.rect(cornerRadius: LayoutTokens.HintPill.cornerRadius, style: .continuous))
-        .kairoReflectionBorder(
-            cornerRadius: LayoutTokens.HintPill.cornerRadius,
-            bottom: tone.borderBottomColor
-        )
-        .shadow(
-            color: ColorTokens.shadowToolbar,
-            radius: ShadowTokens.toolbarBlur,
-            y: ShadowTokens.toolbarOffsetY
-        )
         .opacity(isVisible ? 1.0 : 0.0)
         .allowsHitTesting(isVisible)
         .accessibilityHidden(!isVisible)
@@ -97,6 +99,7 @@ public struct KairoHintPill: View {
 #if DEBUG
 #Preview("KairoHintPill") {
     VStack(spacing: SpacingTokens.Stack.regular) {
+        KairoHintPill("400 × 300")
         KairoHintPill("Click a window to choose it · Esc to cancel", icon: .appWindowMac)
         KairoHintPill(
             "Screen Recording access is required.",

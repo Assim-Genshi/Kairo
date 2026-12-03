@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import KairoDesignSystem
 import Observation
 
 /// Persistent, observable theme selection backing the settings theme switcher.
@@ -8,6 +9,7 @@ import Observation
 public final class ThemeSettingsModel {
     public static let storageKey = "kairo.settings.appTheme"
     public static let translucentStorageKey = "kairo.settings.isTranslucent"
+    public static let iconVariantStorageKey = "kairo.settings.iconVariant"
 
     public var selectedTheme: AppTheme {
         didSet {
@@ -24,6 +26,13 @@ public final class ThemeSettingsModel {
         }
     }
 
+    public var iconVariant: KubaiLineVariant {
+        didSet {
+            guard iconVariant != oldValue else { return }
+            userDefaults.set(iconVariant.rawValue, forKey: Self.iconVariantStorageKey)
+        }
+    }
+
     @ObservationIgnored
     private let userDefaults: UserDefaults
 
@@ -34,6 +43,7 @@ public final class ThemeSettingsModel {
         userDefaults: UserDefaults = .standard,
         defaultTheme: AppTheme = .system,
         defaultTranslucent: Bool = false,
+        defaultIconVariant: KubaiLineVariant = .fill,
         applyAppearance: ((AppTheme) -> Void)? = nil
     ) {
         self.userDefaults = userDefaults
@@ -53,6 +63,14 @@ public final class ThemeSettingsModel {
             self.isTranslucent = userDefaults.bool(forKey: Self.translucentStorageKey)
         } else {
             self.isTranslucent = defaultTranslucent
+        }
+
+        if let storedVariantRawValue = userDefaults.string(forKey: Self.iconVariantStorageKey),
+           let storedVariant = KubaiLineVariant(rawValue: storedVariantRawValue)
+        {
+            self.iconVariant = storedVariant
+        } else {
+            self.iconVariant = defaultIconVariant
         }
     }
 

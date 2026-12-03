@@ -15,6 +15,13 @@ public struct SettingsView: View {
         KairoSegmentOption(value: true, title: SettingsCopy.translucentOn),
     ]
 
+    private static let iconVariantOptions: [KairoSegmentOption<KubaiLineVariant>] = [
+        KairoSegmentOption(value: .outline, title: SettingsCopy.iconVariantOutline),
+        KairoSegmentOption(value: .lineDuo, title: SettingsCopy.iconVariantLineDuo),
+        KairoSegmentOption(value: .fill, title: SettingsCopy.iconVariantFill),
+        KairoSegmentOption(value: .solidTint, title: SettingsCopy.iconVariantSolidTint),
+    ]
+
     public var body: some View {
         VStack(alignment: .leading, spacing: SpacingTokens.Stack.relaxed) {
             HStack(spacing: SpacingTokens.Stack.relaxed) {
@@ -42,11 +49,25 @@ public struct SettingsView: View {
                     options: Self.translucentOptions
                 )
             }
+
+            HStack(spacing: SpacingTokens.Stack.relaxed) {
+                Text(SettingsCopy.iconVariantLabel)
+                    .font(TypographyTokens.controlLabel)
+                    .foregroundStyle(ColorTokens.contentPrimary)
+
+                Spacer(minLength: SpacingTokens.Stack.relaxed)
+
+                KairoSegmentedTabs(
+                    selection: $themeModel.iconVariant,
+                    options: Self.iconVariantOptions
+                )
+            }
         }
         .padding(SpacingTokens.Screen.windowMargin)
         .frame(width: LayoutTokens.SettingsPanel.contentWidth)
         .background(ColorTokens.primary.ignoresSafeArea())
         .kairoTranslucent(themeModel.isTranslucent)
+        .kairoIconVariant(themeModel.iconVariant)
     }
 }
 

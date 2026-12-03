@@ -39,8 +39,10 @@ public final class RecordingToolbarModel {
 
     /// Key-press logging requires Input Monitoring permission; off until enabled in advanced settings.
     public var isKeyLoggingEnabled = false
-    public private(set) var isRecording = false
-    public private(set) var isStarting = false
+    /// Optional pre-recording countdown duration in seconds (0 = start immediately; ready for future 3-2-1 UI).
+    public var countdownSeconds: Int = 0
+    /// Unified toolbar recording phase shared across all toolbar controls.
+    public private(set) var phase: RecordingToolbarPhase = .idle
     public var hintBanner: CaptureHintBanner?
 
     public private(set) var availableDisplays: [DisplayOption] = []
@@ -48,11 +50,14 @@ public final class RecordingToolbarModel {
     public private(set) var isScreenRecordingAuthorized = false
 
     @ObservationIgnored private var activeSession: (any CaptureRecordingSession)?
+    @ObservationIgnored private var recordingGeneration: UInt64 = 0
     @ObservationIgnored private var isRevertingMode = false
     @ObservationIgnored private var isRestoring = false
     @ObservationIgnored private var isLiveMonitoringRequested = false
     @ObservationIgnored private var windowRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var liveMonitoringTask: Task<Void, Never>?
+    @ObservationIgnored private var recordingTask: Task<Void, Never>?
+    @ObservationIgnored private var clockTask: Task<Void, Never>?
     @ObservationIgnored private var lastWindowRefreshAt: ContinuousClock.Instant?
 
     @ObservationIgnored private let permissions: any CapturePermissionChecking
@@ -61,7 +66,10 @@ public final class RecordingToolbarModel {
     @ObservationIgnored private let preferencesStore: any CapturePreferencesStoring
     @ObservationIgnored private let recordingStarter: any CaptureRecordingStarting
     @ObservationIgnored private let coordinator: CaptureSelectionCoordinator?
+    @ObservationIgnored private let countdownTickInterval: Duration
+    @ObservationIgnored private let clockPollInterval: Duration
     @ObservationIgnored private let onClose: () -> Void
+    @ObservationIgnored private let onRecordingFinished: ((String) -> Void)?
 
     public init(
         permissions: any CapturePermissionChecking = CapturePermissionService(),
@@ -70,6 +78,9 @@ public final class RecordingToolbarModel {
         preferencesStore: (any CapturePreferencesStoring)? = nil,
         recordingStarter: any CaptureRecordingStarting = KairoRecordingStarter(),
         coordinator: CaptureSelectionCoordinator? = nil,
+        countdownTickInterval: Duration = .seconds(1),
+        clockPollInterval: Duration = .milliseconds(100),
+        onRecordingFinished: ((String) -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
         self.permissions = permissions
@@ -78,11 +89,34 @@ public final class RecordingToolbarModel {
         self.preferencesStore = preferencesStore ?? CapturePreferencesStore()
         self.recordingStarter = recordingStarter
         self.coordinator = coordinator
+        self.countdownTickInterval = countdownTickInterval
+        self.clockPollInterval = clockPollInterval
+        self.onRecordingFinished = onRecordingFinished
         self.onClose = onClose
         restorePreferences()
         bindCoordinator()
         refreshDisplays()
         isScreenRecordingAuthorized = permissions.preflight(needsMicrophone: false) == .ready
+    }
+
+    public var isRecording: Bool {
+        phase.isRecording
+    }
+
+    public var isPaused: Bool {
+        phase.isPaused
+    }
+
+    public var isStarting: Bool {
+        phase.isStarting
+    }
+
+    public var isRecordingActive: Bool {
+        phase.showsRecordingControls
+    }
+
+    public var timerText: String {
+        RecordingClockFormatter.label(for: phase)
     }
 
     public var activeWindowTarget: PickedWindow? {
@@ -133,7 +167,7 @@ public final class RecordingToolbarModel {
     }
 
     public func reselectMode(_ mode: CaptureSourceMode) {
-        guard !isRecording, !isStarting else { return }
+        guard phase.isIdle else { return }
         hintBanner = nil
         if mode == .fullScreen || mode == .area {
             refreshDisplays()
@@ -144,20 +178,20 @@ public final class RecordingToolbarModel {
     }
 
     public func selectDisplay(_ displayID: UInt32) {
-        guard !isRecording, !isStarting else { return }
+        guard phase.isIdle else { return }
         hintBanner = nil
         selectedDisplayID = displayID
     }
 
     public func selectWindow(_ window: PickableWindow) {
-        guard !isRecording, !isStarting else { return }
+        guard phase.isIdle else { return }
         hintBanner = nil
         coordinator?.selectWindowManually(window.pickedWindow)
         persistPreferences()
     }
 
     public func openVisualWindowPicker() {
-        guard !isRecording, !isStarting else { return }
+        guard phase.isIdle else { return }
         hintBanner = nil
         coordinator?.openVisualWindowPicker()
     }
@@ -231,10 +265,39 @@ public final class RecordingToolbarModel {
     }
 
     public func toggleRecording() {
-        if isRecording {
-            stopRecording()
-        } else if !isStarting {
+        switch phase {
+        case .idle:
             beginRecordingFlow()
+        case .countdown:
+            cancelActiveRecording()
+        case .starting:
+            break
+        case .recording, .paused:
+            stopRecording()
+        }
+    }
+
+    public func togglePause() {
+        setPaused(!phase.isPaused)
+    }
+
+    public func setPaused(_ wantsPaused: Bool) {
+        guard let session = activeSession,
+              phase.canTogglePause,
+              wantsPaused != phase.isPaused
+        else {
+            return
+        }
+
+        let actualPaused = session.togglePause()
+        let elapsed = max(phase.elapsedSeconds, session.elapsedSeconds())
+        if actualPaused {
+            clockTask?.cancel()
+            clockTask = nil
+            phase = .paused(elapsedSeconds: elapsed)
+        } else {
+            phase = .recording(elapsedSeconds: elapsed)
+            startClockPolling(for: session, generation: recordingGeneration)
         }
     }
 
@@ -243,14 +306,7 @@ public final class RecordingToolbarModel {
         windowRefreshTask?.cancel()
         windowRefreshTask = nil
         coordinator?.dismissOverlays()
-        if let session = activeSession {
-            activeSession = nil
-            isRecording = false
-            isStarting = false
-            Task {
-                await session.cancelRecording()
-            }
-        }
+        cancelActiveRecording()
         onClose()
     }
 
@@ -313,7 +369,7 @@ public final class RecordingToolbarModel {
     }
 
     private func updateLiveMonitoring() {
-        let shouldMonitor = isLiveMonitoringRequested && sourceMode == .window && !isRecording && !isStarting
+        let shouldMonitor = isLiveMonitoringRequested && sourceMode == .window && phase.isIdle
         if !shouldMonitor {
             liveMonitoringTask?.cancel()
             liveMonitoringTask = nil
@@ -427,10 +483,44 @@ public final class RecordingToolbarModel {
     }
 
     private func startRecording(with target: CaptureTarget) {
-        guard !isStarting, !isRecording else { return }
+        guard phase.isIdle else { return }
         coordinator?.dismissOverlays()
-        isStarting = true
         hintBanner = nil
+
+        recordingGeneration &+= 1
+        let generation = recordingGeneration
+        let countdownTotal = max(0, countdownSeconds)
+
+        if countdownTotal > 0 {
+            phase = .countdown(secondsRemaining: countdownTotal)
+            updateLiveMonitoring()
+            let tickInterval = self.countdownTickInterval
+            recordingTask = Task { [weak self] in
+                for remaining in stride(from: countdownTotal, through: 1, by: -1) {
+                    guard !Task.isCancelled, let self, self.recordingGeneration == generation else { return }
+                    self.phase = .countdown(secondsRemaining: remaining)
+                    do {
+                        try await Task.sleep(for: tickInterval)
+                    } catch {
+                        return
+                    }
+                }
+                guard !Task.isCancelled, let self, self.recordingGeneration == generation else { return }
+                await self.launchCaptureSession(with: target, generation: generation)
+            }
+        } else {
+            phase = .starting
+            updateLiveMonitoring()
+            recordingTask = Task { [weak self] in
+                guard let self else { return }
+                await self.launchCaptureSession(with: target, generation: generation)
+            }
+        }
+    }
+
+    private func launchCaptureSession(with target: CaptureTarget, generation: UInt64) async {
+        guard recordingGeneration == generation else { return }
+        phase = .starting
         updateLiveMonitoring()
 
         let options = RecordOptionsDto(
@@ -449,50 +539,75 @@ public final class RecordingToolbarModel {
             hideDock: false
         )
 
-        let starter = self.recordingStarter
-        Task { [weak self] in
-            do {
-                let session = try await starter.startRecording(options: options)
-                guard let self else {
-                    await session.cancelRecording()
-                    return
+        do {
+            let session = try await recordingStarter.startRecording(options: options)
+            guard !Task.isCancelled, recordingGeneration == generation else {
+                await session.cancelRecording()
+                return
+            }
+            activeSession = session
+            phase = .recording(elapsedSeconds: max(0, session.elapsedSeconds()))
+            updateLiveMonitoring()
+            startClockPolling(for: session, generation: generation)
+        } catch {
+            guard !Task.isCancelled, recordingGeneration == generation else { return }
+            phase = .idle
+            if case .window = target {
+                coordinator?.clearSelectedWindow()
+                persistPreferences()
+                refreshWindows(force: true)
+            }
+            updateLiveMonitoring()
+            hintBanner = CaptureHintBanner(
+                message: error.localizedDescription,
+                icon: .record,
+                tone: .accent
+            )
+        }
+    }
+
+    private func startClockPolling(for session: any CaptureRecordingSession, generation: UInt64) {
+        clockTask?.cancel()
+        let pollInterval = self.clockPollInterval
+        clockTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: pollInterval)
+                } catch {
+                    break
                 }
-                self.activeSession = session
-                self.isStarting = false
-                self.isRecording = true
-                self.updateLiveMonitoring()
-            } catch {
-                guard let self else { return }
-                self.isStarting = false
-                self.isRecording = false
-                if case .window = target {
-                    self.coordinator?.clearSelectedWindow()
-                    self.persistPreferences()
-                    self.refreshWindows(force: true)
+                guard !Task.isCancelled, let self, self.recordingGeneration == generation, self.phase.isRecording else {
+                    break
                 }
-                self.updateLiveMonitoring()
-                self.hintBanner = CaptureHintBanner(
-                    message: error.localizedDescription,
-                    icon: .record,
-                    tone: .accent
-                )
+                let nextElapsed = max(0, session.elapsedSeconds())
+                if Int(nextElapsed.rounded(.down)) != Int(self.phase.elapsedSeconds.rounded(.down)) {
+                    self.phase = .recording(elapsedSeconds: nextElapsed)
+                }
             }
         }
     }
 
     private func stopRecording() {
+        recordingGeneration &+= 1
+        recordingTask?.cancel()
+        recordingTask = nil
+        clockTask?.cancel()
+        clockTask = nil
+
         guard let session = activeSession else {
-            isRecording = false
+            phase = .idle
             updateLiveMonitoring()
             return
         }
         activeSession = nil
-        isRecording = false
+        phase = .idle
         updateLiveMonitoring()
 
         Task { [weak self] in
             do {
-                _ = try await session.stopRecording()
+                let savedPath = try await session.stopRecording()
+                guard let self else { return }
+                self.onRecordingFinished?(savedPath)
             } catch {
                 guard let self else { return }
                 self.hintBanner = CaptureHintBanner(
@@ -500,6 +615,25 @@ public final class RecordingToolbarModel {
                     icon: .stop,
                     tone: .accent
                 )
+            }
+        }
+    }
+
+    private func cancelActiveRecording() {
+        recordingGeneration &+= 1
+        recordingTask?.cancel()
+        recordingTask = nil
+        clockTask?.cancel()
+        clockTask = nil
+
+        let session = activeSession
+        activeSession = nil
+        phase = .idle
+        updateLiveMonitoring()
+
+        if let session {
+            Task {
+                await session.cancelRecording()
             }
         }
     }
