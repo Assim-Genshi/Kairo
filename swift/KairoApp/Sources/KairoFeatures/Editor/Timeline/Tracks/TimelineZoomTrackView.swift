@@ -2,12 +2,13 @@ import SwiftUI
 import KairoDesignSystem
 import KairoKit
 
-/// Zoom keyframe track supporting body dragging, edge resizing, and double-click creation.
+/// Zoom keyframe track supporting body dragging, edge resizing, and hover-ghost click placement.
 public struct TimelineZoomTrackView: View {
     private let model: EditorModel
     private let space: TimelineCoordinateSpace
 
     @State private var dragSnapshot: RangeSnapshot?
+    @State private var hoverPoint: CGPoint?
 
     private struct RangeSnapshot {
         let id: UInt64
@@ -23,14 +24,28 @@ public struct TimelineZoomTrackView: View {
     public var body: some View {
         let trackHeight = TimelineTrackStyle.zoom.rowHeight
         let blockHeight = trackHeight - SpacingTokens.sm
+        let occupiedRanges = model.project.timeline.zooms.map { ($0.start, $0.end) }
+        let ghostPlacement = resolvedGhost(at: hoverPoint, occupiedRanges: occupiedRanges)
 
         ZStack(alignment: .leading) {
-            ColorTokens.primary
+            Color.clear
                 .contentShape(.rect)
-                .onTapGesture(count: 2) { location in
-                    let pb = space.playbackMs(forX: location.x)
-                    model.addZoom(atPlaybackMs: pb)
+                .kairoCursor(ghostPlacement != nil ? .pointingHand : .arrow)
+                .onTapGesture { location in
+                    if let placement = resolvedGhost(at: location, occupiedRanges: occupiedRanges) {
+                        model.addZoom(sourceStart: placement.sourceStart, sourceEnd: placement.sourceEnd)
+                    }
                 }
+
+            if let ghostPlacement {
+                TimelineGhostBlockView(
+                    accentColor: TimelineTrackStyle.zoom.accentColor,
+                    title: String(format: "%.1f×", model.project.style.defaultZoom),
+                    width: ghostPlacement.width,
+                    height: blockHeight
+                )
+                .offset(x: ghostPlacement.xStart)
+            }
 
             ForEach(model.project.timeline.zooms) { zoom in
                 if let range = space.playbackRange(sourceStart: zoom.start, sourceEnd: zoom.end) {
@@ -76,11 +91,29 @@ public struct TimelineZoomTrackView: View {
             }
         }
         .frame(width: space.contentWidth, height: trackHeight)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(ColorTokens.borderPrimary)
-                .frame(height: BorderTokens.hairlineBorder)
+        .onContinuousHover(coordinateSpace: .local) { phase in
+            switch phase {
+            case .active(let location):
+                hoverPoint = location
+            case .ended:
+                hoverPoint = nil
+            }
         }
+    }
+
+    private func resolvedGhost(
+        at point: CGPoint?,
+        occupiedRanges: [(start: Double, end: Double)]
+    ) -> TimelineGhostPlacement? {
+        guard dragSnapshot == nil, let point else { return nil }
+        return TimelineGhostPlacement.resolve(
+            hoverX: point.x,
+            space: space,
+            sourceDurationMs: model.sourceDurationMs,
+            occupiedSourceRanges: occupiedRanges,
+            defaultDurationMs: TimelineGhostPlacement.defaultZoomDurationMs,
+            minLengthMs: KairoZoom.minLengthMs
+        )
     }
 
     private func ensureSnapshot(for id: UInt64) -> RangeSnapshot? {

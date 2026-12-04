@@ -2,8 +2,9 @@
 # Build `swift/KairoApp` and package it as a standalone macOS `kairo.app` bundle.
 #
 # Usage:
-#   ./build.sh                       # release host-arch build -> dist/kairo.app
-#   ./build.sh --debug               # debug host-arch build -> dist/kairo.app
+#   ./build.sh                       # fast incremental debug host-arch build -> dist/kairo.app
+#   ./build.sh --release             # optimized release host-arch build -> dist/kairo.app
+#   ./build.sh --debug               # debug host-arch build -> dist/kairo.app (default)
 #   ./build.sh --universal           # universal (arm64 + x86_64) release build
 #   ./build.sh --rebuild-core        # also rebuild KairoCore.xcframework first
 #   ./build.sh -o ./kairo.app        # write app bundle to a custom path
@@ -12,6 +13,7 @@
 #   ./build.sh --open                # open the resulting kairo.app after building
 set -euo pipefail
 
+BUILD_START_SECS=$SECONDS
 CALLER_PWD="$(pwd)"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -20,7 +22,7 @@ if [ -f "$ROOT_DIR/scripts/env.sh" ]; then
     . "$ROOT_DIR/scripts/env.sh"
 fi
 
-CONFIG="release"
+CONFIG="debug"
 UNIVERSAL=0
 REBUILD_CORE=0
 SIGN=1
@@ -40,8 +42,8 @@ usage() {
 Usage: ./build.sh [options]
 
 Options:
-  --release           Build Swift app in release configuration (default)
-  --debug             Build Swift app in debug configuration
+  --debug             Build Swift app in incremental debug configuration (default)
+  --release           Build Swift app in optimized release configuration
   --universal         Build universal binary (arm64 + x86_64, release)
   --rebuild-core      Force rebuilding KairoCore.xcframework via scripts/build-core.sh
   -o, --output PATH   Output .app bundle path (default: dist/kairo.app)
@@ -130,29 +132,38 @@ if [ "$NEED_CORE_BUILD" -eq 1 ]; then
     fi
 fi
 
+JOBS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+# Dedicated scratch dir keeps `build.sh` isolated from `swift test` / SourceKit-LSP
+# (avoiding `.build` lock waits and compiler-flag cache invalidation ping-pong).
+SWIFT_BUILD_DIR="${SWIFT_BUILD_DIR:-$HOME/.cache/swift-build/kairo}"
+SWIFT_BUILD_ARGS=(
+    --package-path "$APP_PACKAGE_DIR"
+    --scratch-path "$SWIFT_BUILD_DIR"
+    -c "$CONFIG"
+    -j "$JOBS"
+    --disable-index-store
+)
+if [ "$CONFIG" = "release" ]; then
+    # Parallelize Whole Module Optimization codegen across all cores.
+    SWIFT_BUILD_ARGS+=(-Xswiftc -num-threads -Xswiftc "$JOBS")
+fi
+
 if [ "$UNIVERSAL" -eq 1 ]; then
     echo "==> Building $EXECUTABLE_NAME (universal: arm64 + x86_64, $CONFIG)"
-    swift build \
-        --package-path "$APP_PACKAGE_DIR" \
-        -c "$CONFIG" \
-        --arch arm64 --arch x86_64 \
-        --product "$EXECUTABLE_NAME"
-    BIN_DIR="$(swift build \
-        --package-path "$APP_PACKAGE_DIR" \
-        -c "$CONFIG" \
-        --arch arm64 --arch x86_64 \
-        --show-bin-path)"
+    SWIFT_BUILD_ARGS+=(--arch arm64 --arch x86_64)
+    swift build "${SWIFT_BUILD_ARGS[@]}" --product "$EXECUTABLE_NAME"
+    BIN_DIR="$SWIFT_BUILD_DIR/apple/Products/$CONFIG"
+    if [ ! -x "$BIN_DIR/$EXECUTABLE_NAME" ]; then
+        BIN_DIR="$(swift build "${SWIFT_BUILD_ARGS[@]}" --show-bin-path)"
+    fi
 else
     HOST_ARCH="$(uname -m)"
     echo "==> Building $EXECUTABLE_NAME ($HOST_ARCH, $CONFIG)"
-    swift build \
-        --package-path "$APP_PACKAGE_DIR" \
-        -c "$CONFIG" \
-        --product "$EXECUTABLE_NAME"
-    BIN_DIR="$(swift build \
-        --package-path "$APP_PACKAGE_DIR" \
-        -c "$CONFIG" \
-        --show-bin-path)"
+    swift build "${SWIFT_BUILD_ARGS[@]}" --product "$EXECUTABLE_NAME"
+    BIN_DIR="$SWIFT_BUILD_DIR/$CONFIG"
+    if [ ! -x "$BIN_DIR/$EXECUTABLE_NAME" ]; then
+        BIN_DIR="$(swift build "${SWIFT_BUILD_ARGS[@]}" --show-bin-path)"
+    fi
 fi
 
 EXECUTABLE_BIN="$BIN_DIR/$EXECUTABLE_NAME"
@@ -163,21 +174,36 @@ fi
 
 echo "==> Packaging $OUTPUT_PATH"
 mkdir -p "$(dirname "$OUTPUT_PATH")"
-rm -rf "$OUTPUT_PATH"
+if [ "$CONFIG" = "release" ] || [ "$UNIVERSAL" -eq 1 ]; then
+    rm -rf "$OUTPUT_PATH"
+fi
 
 APP_CONTENTS="$OUTPUT_PATH/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 mkdir -p "$APP_MACOS" "$APP_RESOURCES"
 
-cp "$EXECUTABLE_BIN" "$APP_MACOS/$EXECUTABLE_NAME"
+cp -f "$EXECUTABLE_BIN" "$APP_MACOS/$EXECUTABLE_NAME"
 chmod +x "$APP_MACOS/$EXECUTABLE_NAME"
 
-# Copy SwiftPM resource bundles (e.g. KairoApp_KairoDesignSystem.bundle)
+# Sync SwiftPM resource bundles incrementally (e.g. KairoApp_KairoDesignSystem.bundle)
 shopt -s nullglob
 for bundle in "$BIN_DIR"/*.bundle; do
     if [ -d "$bundle" ]; then
-        cp -R "$bundle" "$APP_RESOURCES/"
+        bundle_name="$(basename "$bundle")"
+        if command -v rsync >/dev/null 2>&1; then
+            rsync -a --delete "$bundle/" "$APP_RESOURCES/$bundle_name/"
+        else
+            rm -rf "$APP_RESOURCES/$bundle_name"
+            cp -R "$bundle" "$APP_RESOURCES/"
+        fi
+    fi
+done
+# Remove stale bundles no longer produced by SwiftPM
+for existing_bundle in "$APP_RESOURCES"/*.bundle; do
+    bundle_name="$(basename "$existing_bundle")"
+    if [ ! -d "$BIN_DIR/$bundle_name" ]; then
+        rm -rf "$existing_bundle"
     fi
 done
 shopt -u nullglob
@@ -188,16 +214,21 @@ for candidate in \
     "$APP_PACKAGE_DIR/Resources/AppIcon.icns" \
     "$APP_PACKAGE_DIR/Sources/KairoApp/Resources/AppIcon.icns"; do
     if [ -f "$candidate" ]; then
-        cp "$candidate" "$APP_RESOURCES/AppIcon.icns"
+        if [ ! -f "$APP_RESOURCES/AppIcon.icns" ] || [ "$candidate" -nt "$APP_RESOURCES/AppIcon.icns" ]; then
+            cp -f "$candidate" "$APP_RESOURCES/AppIcon.icns"
+        fi
         ICON_PLIST_ENTRY="    <key>CFBundleIconFile</key>
     <string>AppIcon</string>"
         break
     fi
 done
 
-printf 'APPL????' > "$APP_CONTENTS/PkgInfo"
+if [ ! -f "$APP_CONTENTS/PkgInfo" ]; then
+    printf 'APPL????' > "$APP_CONTENTS/PkgInfo"
+fi
 
-cat > "$APP_CONTENTS/Info.plist" <<EOF
+PLIST_TMP="$APP_CONTENTS/Info.plist.tmp"
+cat > "$PLIST_TMP" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -288,7 +319,12 @@ ${ICON_PLIST_ENTRY}
 </plist>
 EOF
 
-plutil -lint "$APP_CONTENTS/Info.plist" >/dev/null
+if [ ! -f "$APP_CONTENTS/Info.plist" ] || ! cmp -s "$PLIST_TMP" "$APP_CONTENTS/Info.plist"; then
+    mv -f "$PLIST_TMP" "$APP_CONTENTS/Info.plist"
+    plutil -lint "$APP_CONTENTS/Info.plist" >/dev/null
+else
+    rm -f "$PLIST_TMP"
+fi
 find "$OUTPUT_PATH" -name '.DS_Store' -delete
 
 if [ "$SIGN" -eq 1 ]; then
@@ -313,10 +349,13 @@ if [ "$SIGN" -eq 1 ]; then
             codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" "$OUTPUT_PATH"
         fi
     fi
-    codesign --verify --deep --strict "$OUTPUT_PATH"
+    if [ "$CONFIG" = "release" ] || [ "$UNIVERSAL" -eq 1 ]; then
+        codesign --verify --deep --strict "$OUTPUT_PATH"
+    fi
 fi
 
-echo "==> Ready: $OUTPUT_PATH"
+ELAPSED_SECS=$((SECONDS - BUILD_START_SECS))
+echo "==> Ready: $OUTPUT_PATH (${ELAPSED_SECS}s)"
 
 if [ "$OPEN_APP" -eq 1 ]; then
     if pgrep -x "$EXECUTABLE_NAME" >/dev/null 2>&1; then

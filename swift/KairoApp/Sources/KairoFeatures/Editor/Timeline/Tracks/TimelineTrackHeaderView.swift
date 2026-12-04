@@ -1,11 +1,15 @@
 import SwiftUI
 import KairoDesignSystem
 
-/// Fixed left-column track label matching a scrollable timeline lane's height and accent color.
+/// Fixed transparent left-column icon indicator matching a scrollable timeline lane's height.
+/// Displays track details in a hover tooltip without adding heavy chrome to the timeline canvas.
 public struct TimelineTrackHeaderView: View {
     private let style: TimelineTrackStyle
     private let height: CGFloat
     private let count: Int?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
 
     public init(style: TimelineTrackStyle, height: CGFloat? = nil, count: Int? = nil) {
         self.style = style
@@ -13,35 +17,27 @@ public struct TimelineTrackHeaderView: View {
         self.count = count
     }
 
+    private var tooltipText: String {
+        guard let count else { return style.title }
+        if count == 0 {
+            return "\(style.title) · Empty"
+        }
+        return "\(style.title) · \(count)"
+    }
+
     public var body: some View {
-        HStack(spacing: SpacingTokens.xs) {
-            RoundedRectangle(cornerRadius: RadiusTokens.pill, style: .continuous)
-                .fill(style.accentColor)
-                .frame(width: 3, height: 14)
-
-            KairoIconView(style.icon, size: LayoutTokens.Controls.compactIconSize - SpacingTokens.xs)
-                .foregroundStyle(ColorTokens.contentSecondary)
-
-            Text(style.title)
-                .font(TypographyTokens.inspectorLabel)
-                .foregroundStyle(ColorTokens.contentPrimary)
-                .lineLimit(1)
-
-            Spacer(minLength: SpacingTokens.xxs)
-
-            if let count, count > 0 {
-                Text("\(count)")
-                    .font(TypographyTokens.monoSmall)
-                    .foregroundStyle(ColorTokens.contentDimmed)
-            }
+        ZStack {
+            KairoIconView(style.icon, size: LayoutTokens.Controls.compactIconSize)
+                .foregroundStyle(isHovered ? style.accentColor : ColorTokens.contentSecondary)
         }
-        .padding(.horizontal, SpacingTokens.sm)
         .frame(width: LayoutTokens.Editor.timelineHeaderWidth, height: height)
-        .background(ColorTokens.editorCardSurface)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(ColorTokens.borderPrimary)
-                .frame(height: BorderTokens.hairlineBorder)
+        .contentShape(.rect)
+        .onHover { hovering in
+            isHovered = hovering
         }
+        .animation(reduceMotion ? nil : AnimationTokens.fastAnimation, value: isHovered)
+        .kairoTooltip(tooltipText, edge: .trailing)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tooltipText)
     }
 }

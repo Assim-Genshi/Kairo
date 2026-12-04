@@ -25,7 +25,7 @@ public struct TimelineLayoutTrackView: View {
         let blockHeight = trackHeight - SpacingTokens.sm
 
         ZStack(alignment: .leading) {
-            ColorTokens.primary
+            Color.clear
 
             ForEach(model.project.timeline.layouts) { layout in
                 if let range = space.playbackRange(sourceStart: layout.start, sourceEnd: layout.end) {
@@ -70,11 +70,6 @@ public struct TimelineLayoutTrackView: View {
             }
         }
         .frame(width: space.contentWidth, height: trackHeight)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(ColorTokens.borderPrimary)
-                .frame(height: BorderTokens.hairlineBorder)
-        }
     }
 
     private func ensureSnapshot(for id: UInt64) -> RangeSnapshot? {

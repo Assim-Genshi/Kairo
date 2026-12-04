@@ -1,8 +1,8 @@
 import SwiftUI
 import KairoDesignSystem
 
-/// Shared reusable timeline block used across Video Clips, Zooms, Masks, Voice-Overs, and Camera Layouts.
-/// Parameterized by `accentColor`, labels, selection state, and optional body-move / edge-trim callbacks.
+/// Shared reusable timeline block used across Zooms, Masks, Voice-Overs, and Camera Layouts.
+/// Parameterized by solid `accentColor`, labels, selection state, and optional body-move / edge-trim callbacks.
 /// Uses the parent `"timelineContent"` coordinate space so drags stay rock-steady while the block resizes.
 public struct TimelineTrackBlockView: View {
     private let accentColor: Color
@@ -72,29 +72,29 @@ public struct TimelineTrackBlockView: View {
     }
 
     public var body: some View {
-        let cornerRadius = RadiusTokens.xs
+        let cornerRadius = LayoutTokens.Editor.timelineBlockCornerRadius
         let handleWidth = min(LayoutTokens.Editor.timelineHandleWidth, width * 0.25)
 
         ZStack {
-            // Base fill + anti-blink solid color opacity states
+            // Solid accent background + anti-blink white hover lift
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(accentColor.opacity(isSelected ? 0.34 : 0.20))
+                .fill(accentColor)
 
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(accentColor.opacity(isHovered && !isSelected ? 0.12 : 0.0))
+                .fill(Color.white.opacity(isHovered && !isSelected ? 0.12 : 0.0))
 
-            // Label content
+            // High-contrast label content on solid fills
             if width >= 28 {
                 HStack(spacing: SpacingTokens.xs) {
                     Text(title)
                         .font(TypographyTokens.monoSmall)
-                        .foregroundStyle(ColorTokens.contentPrimary)
+                        .foregroundStyle(Color.white)
                         .lineLimit(1)
 
                     if let subtitle, width >= 84 {
                         Text(subtitle)
                             .font(TypographyTokens.caption)
-                            .foregroundStyle(ColorTokens.contentSecondary)
+                            .foregroundStyle(Color.white.opacity(0.82))
                             .lineLimit(1)
                     }
 
@@ -154,11 +154,20 @@ public struct TimelineTrackBlockView: View {
         .frame(width: width, height: height)
         .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(
-                    isSelected ? accentColor : accentColor.opacity(0.55),
-                    lineWidth: isSelected ? 1.5 : BorderTokens.hairlineBorder
-                )
+            ZStack {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(
+                        ColorTokens.borderPrimary.opacity(isSelected ? 0.0 : 1.0),
+                        lineWidth: BorderTokens.hairlineBorder
+                    )
+
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(
+                        ColorTokens.contentPrimary.opacity(isSelected ? 1.0 : 0.0),
+                        lineWidth: BorderTokens.selectedBorder
+                    )
+            }
+            .allowsHitTesting(false)
         }
         .opacity(isDimmed ? OpacityTokens.disabled : 1.0)
         .contentShape(.rect(cornerRadius: cornerRadius, style: .continuous))
@@ -191,11 +200,11 @@ public struct TimelineTrackBlockView: View {
     private func trimHandle(isActive: Bool) -> some View {
         ZStack {
             Rectangle()
-                .fill(accentColor.opacity(isActive ? 0.5 : (showsHandles ? 0.25 : 0.0)))
+                .fill(Color.black.opacity(isActive ? 0.32 : (showsHandles ? 0.18 : 0.0)))
 
             Capsule(style: .continuous)
-                .fill(Color.white.opacity(showsHandles || isActive ? 0.9 : 0.0))
-                .frame(width: 2, height: min(14, height * 0.45))
+                .fill(Color.white.opacity(showsHandles || isActive ? 0.92 : 0.0))
+                .frame(width: 2, height: min(16, height * 0.45))
         }
     }
 }

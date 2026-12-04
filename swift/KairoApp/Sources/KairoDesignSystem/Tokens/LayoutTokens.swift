@@ -260,10 +260,25 @@ public enum LayoutTokens {
         public static let toolbarZoomSliderWidth: CGFloat = 136
         public static let timelineMinHeight: CGFloat = 216
         public static let timelineDefaultHeight: CGFloat = 244
-        public static let timelineHeaderWidth: CGFloat = 112
-        public static let timelineRulerHeight: CGFloat = 26
-        public static let timelineTrackHeight: CGFloat = 38
-        public static let timelineCompactTrackHeight: CGFloat = 30
+        public static let timelineHeaderWidth: CGFloat = Controls.regularHeight
+        public static let timelineRulerHeight: CGFloat = 30
+        public static let timelineRulerDotSize: CGFloat = 3
+        public static let timelineRulerLabelInset: CGFloat = 24
+        public static let timelineRulerBottomGap: CGFloat = SpacingTokens.sm
+        public static let timelineTrackHeight: CGFloat = 56
+        public static let timelineCompactTrackHeight: CGFloat = timelineTrackHeight - 10
+        public static let timelineExposureStripHeight: CGFloat = 24
+        public static let timelineClipCornerRadius: CGFloat = RadiusTokens.sm
+        public static let timelineBlockCornerRadius: CGFloat = RadiusTokens.sm
+        public static let timelineGhostBorderWidth: CGFloat = 1.25
+        public static let timelineGhostDashLength: CGFloat = 5
+        public static let timelineGhostDashGap: CGFloat = 4
+        public static let timelineClipThumbnailInset: CGFloat = SpacingTokens.xs
+        public static let timelineClipThumbnailCornerRadius: CGFloat = RadiusTokens.concentricInner(
+            outer: timelineClipCornerRadius,
+            padding: timelineClipThumbnailInset
+        )
+        public static let timelineClipThumbnailMaxDimension: CGFloat = 160
         public static let timelineHandleWidth: CGFloat = 8
         public static let timelineBlockMinWidth: CGFloat = 14
         public static let timelineSeamPillSize: CGFloat = 22

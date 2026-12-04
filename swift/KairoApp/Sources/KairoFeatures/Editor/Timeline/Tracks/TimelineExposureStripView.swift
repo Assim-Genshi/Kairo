@@ -14,7 +14,7 @@ public struct TimelineExposureStripView: View {
 
     public var body: some View {
         ZStack(alignment: .leading) {
-            ColorTokens.trackWarning.opacity(0.08)
+            Color.clear
 
             ForEach(Array(model.exposures.enumerated()), id: \.offset) { _, exposure in
                 let xStart = space.x(forPlaybackMs: exposure.startPlaybackMs)
@@ -45,11 +45,6 @@ public struct TimelineExposureStripView: View {
                 .offset(x: xStart)
             }
         }
-        .frame(width: space.contentWidth, height: 24)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(ColorTokens.borderPrimary)
-                .frame(height: BorderTokens.hairlineBorder)
-        }
+        .frame(width: space.contentWidth, height: LayoutTokens.Editor.timelineExposureStripHeight)
     }
 }

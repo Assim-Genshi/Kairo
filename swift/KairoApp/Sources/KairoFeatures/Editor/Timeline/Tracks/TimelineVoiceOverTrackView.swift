@@ -25,7 +25,7 @@ public struct TimelineVoiceOverTrackView: View {
         let blockHeight = trackHeight - SpacingTokens.sm
 
         ZStack(alignment: .leading) {
-            ColorTokens.primary
+            Color.clear
 
             ForEach(Array(model.project.timeline.voiceovers.enumerated()), id: \.element.id) { index, vo in
                 if let range = space.playbackRange(sourceStart: vo.start, sourceEnd: vo.end) {
@@ -59,11 +59,6 @@ public struct TimelineVoiceOverTrackView: View {
             }
         }
         .frame(width: space.contentWidth, height: trackHeight)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(ColorTokens.borderPrimary)
-                .frame(height: BorderTokens.hairlineBorder)
-        }
     }
 
     private func moveVoiceOver(id: UInt64, translationX: CGFloat) {

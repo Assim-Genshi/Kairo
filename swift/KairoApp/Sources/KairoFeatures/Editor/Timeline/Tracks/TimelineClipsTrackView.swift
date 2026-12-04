@@ -3,7 +3,8 @@ import KairoDesignSystem
 import KairoKit
 
 /// Main video clip track supporting source-bound edge trimming (auto-materializing implicit slices),
-/// deferred audio rebuild during drag, and interactive cursor-transition pills on cut seams.
+/// lazy background first-frame thumbnails, deferred audio rebuild during drag, and interactive
+/// cursor-transition pills on cut seams.
 public struct TimelineClipsTrackView: View {
     private let model: EditorModel
     private let space: TimelineCoordinateSpace
@@ -23,24 +24,34 @@ public struct TimelineClipsTrackView: View {
         self.space = space
     }
 
+    private var screenAspectRatio: CGFloat {
+        let screen = model.recording.meta.screen
+        guard screen.width > 0, screen.height > 0 else {
+            return 16.0 / 9.0
+        }
+        return CGFloat(screen.width) / CGFloat(screen.height)
+    }
+
     public var body: some View {
         let trackHeight = TimelineTrackStyle.clips.rowHeight
         let blockHeight = trackHeight - SpacingTokens.sm
         let slices = model.project.timeline.slices
+        let aspectRatio = screenAspectRatio
 
         ZStack(alignment: .leading) {
-            ColorTokens.primary
+            Color.clear
 
             if slices.isEmpty {
                 // Implicit full-recording clip — dragging either edge materializes slices[0] automatically.
-                TimelineTrackBlockView(
-                    accentColor: TimelineTrackStyle.clips.accentColor,
+                TimelineClipBlockView(
                     title: "Full Clip",
                     subtitle: EditorTimecodeFormatter.compactDuration(ms: model.durationMs),
                     width: space.contentWidth,
                     height: blockHeight,
+                    thumbnailSourceMs: 0,
+                    thumbnailAspectRatio: aspectRatio,
+                    thumbnailLoader: model.clipThumbnailLoader,
                     isSelected: false,
-                    allowsMove: false,
                     allowsTrimLeft: true,
                     allowsTrimRight: true,
                     onSelect: {
@@ -70,15 +81,20 @@ public struct TimelineClipsTrackView: View {
                     let xStart = space.x(forPlaybackMs: pbStart)
                     let xEnd = space.x(forPlaybackMs: pbEnd)
                     let width = max(LayoutTokens.Editor.timelineBlockMinWidth, xEnd - xStart)
+                    // Keep the thumbnail steady while dragging the left edge; refresh on release.
+                    let thumbnailSourceMs = trimSnapshot?.sliceID == slice.id
+                        ? trimSnapshot!.initialStart
+                        : slice.start
 
-                    TimelineTrackBlockView(
-                        accentColor: TimelineTrackStyle.clips.accentColor,
+                    TimelineClipBlockView(
                         title: sliceTitle(index: index, slice: slice),
                         subtitle: EditorTimecodeFormatter.compactDuration(ms: slice.playbackLengthMs),
                         width: width,
                         height: blockHeight,
+                        thumbnailSourceMs: thumbnailSourceMs,
+                        thumbnailAspectRatio: aspectRatio,
+                        thumbnailLoader: model.clipThumbnailLoader,
                         isSelected: model.selection == .slice(slice.id),
-                        allowsMove: false,
                         allowsTrimLeft: true,
                         allowsTrimRight: true,
                         onSelect: {
@@ -117,11 +133,6 @@ public struct TimelineClipsTrackView: View {
             }
         }
         .frame(width: space.contentWidth, height: trackHeight)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(ColorTokens.borderPrimary)
-                .frame(height: BorderTokens.hairlineBorder)
-        }
     }
 
     private func sliceTitle(index: Int, slice: KairoSlice) -> String {

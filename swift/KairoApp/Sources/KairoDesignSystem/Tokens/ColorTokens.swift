@@ -118,7 +118,7 @@ public enum ColorTokens {
     public static let sidebarColor = secondary
 
     /// Main video clip track accent.
-    public static let trackClip = Color(hex: 0x3B82F6)
+    public static let trackClip = accentPrimary
 
     /// Zoom keyframe track accent.
     public static let trackZoom = Color(hex: 0x8B5CF6)

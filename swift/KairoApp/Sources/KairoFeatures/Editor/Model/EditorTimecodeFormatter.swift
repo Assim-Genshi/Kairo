@@ -32,6 +32,25 @@ public enum EditorTimecodeFormatter {
         return String(format: "%d:%02d", minutes, seconds)
     }
 
+    /// Formats milliseconds with zero-padded minutes for centered timeline ruler labels (`00:00`, `00:05`, `01:02.5`).
+    public static func rulerPaddedTick(ms: Double, includeTenths: Bool = false) -> String {
+        let clamped = max(0, ms.isFinite ? ms : 0)
+        if includeTenths {
+            let totalTenths = Int((clamped / 100.0).rounded())
+            let tenths = totalTenths % 10
+            let totalSeconds = totalTenths / 10
+            let seconds = totalSeconds % 60
+            let minutes = totalSeconds / 60
+            return tenths == 0
+                ? String(format: "%02d:%02d", minutes, seconds)
+                : String(format: "%02d:%02d.%d", minutes, seconds, tenths)
+        }
+        let totalSeconds = Int((clamped / 1000.0).rounded())
+        let seconds = totalSeconds % 60
+        let minutes = totalSeconds / 60
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
+
     /// Formats a duration in seconds as `0.8s`, `12.4s`, or `1m 14s`.
     public static func compactDuration(ms: Double) -> String {
         let secs = max(0, ms / 1000.0)

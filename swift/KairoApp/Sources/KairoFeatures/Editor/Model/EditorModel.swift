@@ -11,6 +11,7 @@ import KairoKit
 public final class EditorModel {
     public let packagePath: String
     public let surfaceId: UInt64
+    @ObservationIgnored public let clipThumbnailLoader: TimelineClipThumbnailLoader
 
     public var project: KairoProject
     public private(set) var recording: KairoRecordingSummary
@@ -73,6 +74,11 @@ public final class EditorModel {
         self.surfaceId = handle.surfaceId()
         self.project = project
         self.recording = recording
+        self.clipThumbnailLoader = TimelineClipThumbnailLoader(
+            packagePath: packagePath,
+            screenFile: recording.meta.screen.file,
+            screenOffsetMs: recording.meta.screen.offsetMs
+        )
         self.isFreshRecording = isFreshRecording
 
         self.durationMs = max(1, handle.durationMs())
@@ -128,6 +134,8 @@ public final class EditorModel {
         tickTask = nil
         statusDismissTask?.cancel()
         statusDismissTask = nil
+        let thumbnailLoader = clipThumbnailLoader
+        Task { await thumbnailLoader.cancelAll() }
         if isRecordingVoiceOver {
             handle.stopVoiceover()
             isRecordingVoiceOver = false
@@ -296,10 +304,55 @@ public final class EditorModel {
         addZoomAtPlayhead()
     }
 
+    public func addZoom(sourceStart: Double, sourceEnd: Double) {
+        let clampedStart = min(max(sourceStart, 0), sourceDurationMs)
+        let clampedEnd = min(max(sourceEnd, clampedStart), sourceDurationMs)
+        guard clampedEnd - clampedStart >= KairoZoom.minLengthMs else { return }
+
+        var createdID: UInt64 = 0
+        mutateProject(rebuildAudio: false) { draft in
+            let id = draft.timeline.allocateId()
+            createdID = id
+            draft.timeline.zooms.append(
+                KairoZoom(
+                    id: id,
+                    start: clampedStart,
+                    end: clampedEnd,
+                    scale: draft.style.defaultZoom
+                )
+            )
+        }
+        if createdID != 0 {
+            selection = .zoom(createdID)
+        }
+    }
+
     public func addMaskAtPlayhead() {
         let newID = handle.addMaskAtPlayhead()
         reloadProjectFromCore()
         selection = .mask(newID)
+    }
+
+    public func addMask(sourceStart: Double, sourceEnd: Double) {
+        let clampedStart = min(max(sourceStart, 0), sourceDurationMs)
+        let clampedEnd = min(max(sourceEnd, clampedStart), sourceDurationMs)
+        guard clampedEnd - clampedStart >= KairoMask.minLengthMs else { return }
+
+        var createdID: UInt64 = 0
+        mutateProject(rebuildAudio: false) { draft in
+            let id = draft.timeline.allocateId()
+            createdID = id
+            draft.timeline.masks.append(
+                KairoMask(
+                    id: id,
+                    start: clampedStart,
+                    end: clampedEnd
+                )
+            )
+        }
+        if createdID != 0 {
+            selection = .mask(createdID)
+        }
     }
 
     public func addLayoutAtPlayhead() {

@@ -2,12 +2,14 @@ import SwiftUI
 import KairoDesignSystem
 import KairoKit
 
-/// Privacy mask / highlight track supporting automatic multi-lane stacking when masks overlap.
+/// Privacy mask / highlight track supporting automatic multi-lane stacking when masks overlap
+/// and hover-ghost click placement on any empty lane slot.
 public struct TimelineMaskTrackView: View {
     private let model: EditorModel
     private let space: TimelineCoordinateSpace
 
     @State private var dragSnapshot: RangeSnapshot?
+    @State private var hoverPoint: CGPoint?
 
     private struct RangeSnapshot {
         let id: UInt64
@@ -46,10 +48,40 @@ public struct TimelineMaskTrackView: View {
         let laneHeight = TimelineTrackStyle.mask.rowHeight
         let blockHeight = laneHeight - SpacingTokens.sm
         let placed = Self.computeLanes(for: model.project.timeline.masks)
-        let totalHeight = Self.totalHeight(for: model.project.timeline.masks)
+        let laneCount = max(1, (placed.map(\.lane).max() ?? 0) + 1)
+        let totalHeight = CGFloat(laneCount) * laneHeight
+        let ghostPlacement = resolvedGhost(
+            at: hoverPoint,
+            placed: placed,
+            laneHeight: laneHeight,
+            laneCount: laneCount
+        )
 
         ZStack(alignment: .topLeading) {
-            ColorTokens.primary
+            Color.clear
+                .contentShape(.rect)
+                .kairoCursor(ghostPlacement != nil ? .pointingHand : .arrow)
+                .onTapGesture { location in
+                    if let placement = resolvedGhost(
+                        at: location,
+                        placed: placed,
+                        laneHeight: laneHeight,
+                        laneCount: laneCount
+                    ) {
+                        model.addMask(sourceStart: placement.sourceStart, sourceEnd: placement.sourceEnd)
+                    }
+                }
+
+            if let ghostPlacement {
+                let ghostY = CGFloat(ghostPlacement.lane) * laneHeight + SpacingTokens.xs
+                TimelineGhostBlockView(
+                    accentColor: TimelineTrackStyle.mask.accentColor,
+                    title: KairoMaskKind.blur.label,
+                    width: ghostPlacement.width,
+                    height: blockHeight
+                )
+                .offset(x: ghostPlacement.xStart, y: ghostY)
+            }
 
             ForEach(placed, id: \.mask.id) { item in
                 let mask = item.mask
@@ -96,11 +128,37 @@ public struct TimelineMaskTrackView: View {
             }
         }
         .frame(width: space.contentWidth, height: totalHeight)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(ColorTokens.borderPrimary)
-                .frame(height: BorderTokens.hairlineBorder)
+        .onContinuousHover(coordinateSpace: .local) { phase in
+            switch phase {
+            case .active(let location):
+                hoverPoint = location
+            case .ended:
+                hoverPoint = nil
+            }
         }
+    }
+
+    private func resolvedGhost(
+        at point: CGPoint?,
+        placed: [(mask: KairoMask, lane: Int)],
+        laneHeight: CGFloat,
+        laneCount: Int
+    ) -> TimelineGhostPlacement? {
+        guard dragSnapshot == nil, let point, laneHeight > 0 else { return nil }
+        let lane = min(max(0, Int(point.y / laneHeight)), laneCount - 1)
+        let laneRanges = placed
+            .filter { $0.lane == lane }
+            .map { ($0.mask.start, $0.mask.end) }
+
+        return TimelineGhostPlacement.resolve(
+            hoverX: point.x,
+            space: space,
+            sourceDurationMs: model.sourceDurationMs,
+            occupiedSourceRanges: laneRanges,
+            defaultDurationMs: TimelineGhostPlacement.defaultMaskDurationMs,
+            minLengthMs: KairoMask.minLengthMs,
+            lane: lane
+        )
     }
 
     private func ensureSnapshot(for id: UInt64) -> RangeSnapshot? {

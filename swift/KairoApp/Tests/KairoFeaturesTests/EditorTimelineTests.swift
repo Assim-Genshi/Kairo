@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import XCTest
+import KairoDesignSystem
 @testable import KairoFeatures
 import KairoKit
 
@@ -99,7 +100,56 @@ final class EditorTimelineTests: XCTestCase {
         XCTAssertEqual(EditorTimecodeFormatter.timecode(ms: 0), "00:00.0")
         XCTAssertEqual(EditorTimecodeFormatter.timecode(ms: 65_430), "01:05.4")
         XCTAssertEqual(EditorTimecodeFormatter.rulerTick(ms: 15_000), "0:15")
+        XCTAssertEqual(EditorTimecodeFormatter.rulerPaddedTick(ms: 0), "00:00")
+        XCTAssertEqual(EditorTimecodeFormatter.rulerPaddedTick(ms: 5_000), "00:05")
+        XCTAssertEqual(EditorTimecodeFormatter.rulerPaddedTick(ms: 62_500, includeTenths: true), "01:02.5")
         XCTAssertEqual(EditorTimecodeFormatter.compactDuration(ms: 74_000), "1m 14s")
+    }
+
+    func testRulerLayoutPlacesCenteredDotsWithoutCollidingWithLabels() {
+        let space = TimelineCoordinateSpace(durationMs: 20_000, contentWidth: 800, links: [])
+        let layout = TimelineRulerView.layoutMarks(for: space)
+
+        XCTAssertGreaterThanOrEqual(layout.labels.count, 3)
+        XCTAssertFalse(layout.dotPositionsX.isEmpty)
+
+        for dotX in layout.dotPositionsX {
+            for label in layout.labels {
+                XCTAssertGreaterThanOrEqual(
+                    abs(dotX - label.x),
+                    24,
+                    "Ruler dot at \(dotX) should not collide with label at \(label.x)"
+                )
+            }
+        }
+    }
+
+    func testClipThumbnailLoaderDecodesLowResFrameInBackground() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kairo-clip-thumb-test-\(UUID().uuidString).kairo")
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let path = try KairoClient.makeSyntheticProject(
+            at: tmpDir.path,
+            durationSeconds: 1.5,
+            width: 640,
+            height: 360
+        )
+        let loader = TimelineClipThumbnailLoader(
+            packagePath: path,
+            screenFile: "screen.mov",
+            maxDimension: 120
+        )
+
+        let first = await loader.thumbnail(forSourceMs: 0)
+        let image = try XCTUnwrap(first)
+        XCTAssertLessThanOrEqual(image.width, 120)
+        XCTAssertLessThanOrEqual(image.height, 120)
+        XCTAssertGreaterThan(image.width, 0)
+
+        let cached = await loader.thumbnail(forSourceMs: 20)
+        XCTAssertNotNil(cached)
+        await loader.cancelAll()
     }
 
     func testEditorModelEndToEndWithSyntheticKairoPackage() throws {
@@ -131,6 +181,121 @@ final class EditorTimelineTests: XCTestCase {
         XCTAssertEqual(model.project.timeline.slices[1].cursorTransition, .glide(durationMs: 350))
 
         model.undo()
+        XCTAssertTrue(model.canRedo)
+    }
+
+    func testCompactTrackHeightMatchesVideoTrackHeightMinusTen() {
+        XCTAssertEqual(
+            LayoutTokens.Editor.timelineCompactTrackHeight,
+            LayoutTokens.Editor.timelineTrackHeight - 10
+        )
+        XCTAssertEqual(TimelineTrackStyle.zoom.rowHeight, LayoutTokens.Editor.timelineTrackHeight - 10)
+        XCTAssertEqual(TimelineTrackStyle.mask.rowHeight, LayoutTokens.Editor.timelineTrackHeight - 10)
+        XCTAssertEqual(TimelineTrackStyle.voiceOver.rowHeight, LayoutTokens.Editor.timelineTrackHeight - 10)
+        XCTAssertEqual(TimelineTrackStyle.layout.rowHeight, LayoutTokens.Editor.timelineTrackHeight - 10)
+    }
+
+    func testGhostPlacementCentersClampsShrinksAndHidesOverExistingBlocks() throws {
+        let space = TimelineCoordinateSpace(durationMs: 10_000, contentWidth: 1_000, links: [])
+
+        // Open space: centers 2500ms zoom around 5000ms -> [3750, 6250]
+        let centered = try XCTUnwrap(
+            TimelineGhostPlacement.resolve(
+                hoverX: 500,
+                space: space,
+                sourceDurationMs: 10_000,
+                occupiedSourceRanges: [],
+                defaultDurationMs: TimelineGhostPlacement.defaultZoomDurationMs,
+                minLengthMs: KairoZoom.minLengthMs
+            )
+        )
+        XCTAssertEqual(centered.sourceStart, 3_750, accuracy: 0.01)
+        XCTAssertEqual(centered.sourceEnd, 6_250, accuracy: 0.01)
+
+        // Near leading edge: clamps flush to 0 -> [0, 2500]
+        let leadingClamped = try XCTUnwrap(
+            TimelineGhostPlacement.resolve(
+                hoverX: 40,
+                space: space,
+                sourceDurationMs: 10_000,
+                occupiedSourceRanges: [],
+                defaultDurationMs: TimelineGhostPlacement.defaultZoomDurationMs,
+                minLengthMs: KairoZoom.minLengthMs
+            )
+        )
+        XCTAssertEqual(leadingClamped.sourceStart, 0, accuracy: 0.01)
+        XCTAssertEqual(leadingClamped.sourceEnd, 2_500, accuracy: 0.01)
+
+        // Directly over an existing block [2000, 4000] -> suppressed
+        let overExisting = TimelineGhostPlacement.resolve(
+            hoverX: 300,
+            space: space,
+            sourceDurationMs: 10_000,
+            occupiedSourceRanges: [(2_000, 4_000)],
+            defaultDurationMs: TimelineGhostPlacement.defaultZoomDurationMs,
+            minLengthMs: KairoZoom.minLengthMs
+        )
+        XCTAssertNil(overExisting)
+
+        // Tight gap [4000, 5500] (1500ms >= 1000ms min) -> shrinks to exact gap
+        let tightGap = try XCTUnwrap(
+            TimelineGhostPlacement.resolve(
+                hoverX: 475,
+                space: space,
+                sourceDurationMs: 10_000,
+                occupiedSourceRanges: [(2_000, 4_000), (5_500, 8_000)],
+                defaultDurationMs: TimelineGhostPlacement.defaultZoomDurationMs,
+                minLengthMs: KairoZoom.minLengthMs
+            )
+        )
+        XCTAssertEqual(tightGap.sourceStart, 4_000, accuracy: 0.01)
+        XCTAssertEqual(tightGap.sourceEnd, 5_500, accuracy: 0.01)
+
+        // Too-small gap [4000, 4600] (600ms < 1000ms min) -> suppressed
+        let tooTight = TimelineGhostPlacement.resolve(
+            hoverX: 430,
+            space: space,
+            sourceDurationMs: 10_000,
+            occupiedSourceRanges: [(2_000, 4_000), (4_600, 8_000)],
+            defaultDurationMs: TimelineGhostPlacement.defaultZoomDurationMs,
+            minLengthMs: KairoZoom.minLengthMs
+        )
+        XCTAssertNil(tooTight)
+    }
+
+    func testAddZoomAndMaskBySourceRangeInsertsSelectsAndKeepsPlayhead() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kairo-ghost-insert-test-\(UUID().uuidString).kairo")
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let path = try KairoClient.makeSyntheticProject(
+            at: tmpDir.path,
+            durationSeconds: 4.0,
+            width: 640,
+            height: 360
+        )
+        let model = try EditorModel(packagePath: path, isFreshRecording: true)
+        defer { model.shutdown() }
+
+        model.seek(toPlaybackMs: 500)
+        let playheadBefore = model.playheadMs
+
+        model.addZoom(sourceStart: 1_200, sourceEnd: 3_000)
+        let zoom = try XCTUnwrap(model.project.timeline.zooms.last)
+        XCTAssertEqual(zoom.start, 1_200, accuracy: 0.01)
+        XCTAssertEqual(zoom.end, 3_000, accuracy: 0.01)
+        XCTAssertEqual(model.selection, .zoom(zoom.id))
+        XCTAssertEqual(model.playheadMs, playheadBefore, accuracy: 0.01)
+
+        model.addMask(sourceStart: 800, sourceEnd: 2_600)
+        let mask = try XCTUnwrap(model.project.timeline.masks.last)
+        XCTAssertEqual(mask.start, 800, accuracy: 0.01)
+        XCTAssertEqual(mask.end, 2_600, accuracy: 0.01)
+        XCTAssertEqual(model.selection, .mask(mask.id))
+        XCTAssertEqual(model.playheadMs, playheadBefore, accuracy: 0.01)
+
+        model.undo()
+        XCTAssertTrue(model.project.timeline.masks.isEmpty)
         XCTAssertTrue(model.canRedo)
     }
 }
