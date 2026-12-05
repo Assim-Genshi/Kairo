@@ -10,6 +10,7 @@ public final class ThemeSettingsModel {
     public static let storageKey = "kairo.settings.appTheme"
     public static let translucentStorageKey = "kairo.settings.isTranslucent"
     public static let iconVariantStorageKey = "kairo.settings.iconVariant"
+    public static let canvasDotsStorageKey = "kairo.settings.showsCanvasDots"
 
     public var selectedTheme: AppTheme {
         didSet {
@@ -33,6 +34,13 @@ public final class ThemeSettingsModel {
         }
     }
 
+    public var showsCanvasDots: Bool {
+        didSet {
+            guard showsCanvasDots != oldValue else { return }
+            userDefaults.set(showsCanvasDots, forKey: Self.canvasDotsStorageKey)
+        }
+    }
+
     @ObservationIgnored
     private let userDefaults: UserDefaults
 
@@ -44,6 +52,7 @@ public final class ThemeSettingsModel {
         defaultTheme: AppTheme = .system,
         defaultTranslucent: Bool = false,
         defaultIconVariant: KubaiLineVariant = .fill,
+        defaultShowsCanvasDots: Bool = true,
         applyAppearance: ((AppTheme) -> Void)? = nil
     ) {
         self.userDefaults = userDefaults
@@ -71,6 +80,12 @@ public final class ThemeSettingsModel {
             self.iconVariant = storedVariant
         } else {
             self.iconVariant = defaultIconVariant
+        }
+
+        if userDefaults.object(forKey: Self.canvasDotsStorageKey) != nil {
+            self.showsCanvasDots = userDefaults.bool(forKey: Self.canvasDotsStorageKey)
+        } else {
+            self.showsCanvasDots = defaultShowsCanvasDots
         }
     }
 

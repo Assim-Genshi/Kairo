@@ -6,12 +6,20 @@ public struct TimelineTrackStyle: Sendable {
     public let title: String
     public let icon: KairoIcon
     public let accentColor: Color
+    public let selectedBorderColor: Color
     public let rowHeight: CGFloat
 
-    public init(title: String, icon: KairoIcon, accentColor: Color, rowHeight: CGFloat) {
+    public init(
+        title: String,
+        icon: KairoIcon,
+        accentColor: Color,
+        selectedBorderColor: Color,
+        rowHeight: CGFloat
+    ) {
         self.title = title
         self.icon = icon
         self.accentColor = accentColor
+        self.selectedBorderColor = selectedBorderColor
         self.rowHeight = rowHeight
     }
 
@@ -19,6 +27,7 @@ public struct TimelineTrackStyle: Sendable {
         title: "Video",
         icon: .film,
         accentColor: ColorTokens.trackClip,
+        selectedBorderColor: ColorTokens.trackClip,
         rowHeight: LayoutTokens.Editor.timelineTrackHeight
     )
 
@@ -26,6 +35,7 @@ public struct TimelineTrackStyle: Sendable {
         title: "Zoom",
         icon: .zoomIn,
         accentColor: ColorTokens.trackZoom,
+        selectedBorderColor: ColorTokens.trackZoomBorder,
         rowHeight: LayoutTokens.Editor.timelineCompactTrackHeight
     )
 
@@ -33,6 +43,7 @@ public struct TimelineTrackStyle: Sendable {
         title: "Masks",
         icon: .eyeOff,
         accentColor: ColorTokens.trackMask,
+        selectedBorderColor: ColorTokens.trackMaskBorder,
         rowHeight: LayoutTokens.Editor.timelineCompactTrackHeight
     )
 
@@ -40,6 +51,7 @@ public struct TimelineTrackStyle: Sendable {
         title: "Voice-Over",
         icon: .mic,
         accentColor: ColorTokens.trackVoiceOver,
+        selectedBorderColor: ColorTokens.trackVoiceOverBorder,
         rowHeight: LayoutTokens.Editor.timelineCompactTrackHeight
     )
 
@@ -47,6 +59,7 @@ public struct TimelineTrackStyle: Sendable {
         title: "Camera",
         icon: .layoutPanelLeft,
         accentColor: ColorTokens.trackLayout,
+        selectedBorderColor: ColorTokens.trackLayoutBorder,
         rowHeight: LayoutTokens.Editor.timelineCompactTrackHeight
     )
 }

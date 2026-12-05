@@ -258,8 +258,6 @@ public enum LayoutTokens {
         public static let toolbarHeight: CGFloat = 54
         public static let playButtonWidth: CGFloat = 56
         public static let toolbarZoomSliderWidth: CGFloat = 136
-        public static let timelineMinHeight: CGFloat = 216
-        public static let timelineDefaultHeight: CGFloat = 244
         public static let timelineHeaderWidth: CGFloat = Controls.regularHeight
         public static let timelineRulerHeight: CGFloat = 30
         public static let timelineRulerDotSize: CGFloat = 3
@@ -267,6 +265,15 @@ public enum LayoutTokens {
         public static let timelineRulerBottomGap: CGFloat = SpacingTokens.sm
         public static let timelineTrackHeight: CGFloat = 56
         public static let timelineCompactTrackHeight: CGFloat = timelineTrackHeight - 10
+        /// Fits the fixed ruler pill plus the 3 default tracks (Video, Zoom, Masks) cleanly without dead space.
+        public static let timelineDefaultHeight: CGFloat =
+            timelineRulerHeight
+            + timelineRulerBottomGap
+            + timelineTrackHeight
+            + (timelineCompactTrackHeight * 2)
+            + FloatingPanel.outerPadding
+            + (SpacingTokens.xxs * 2)
+        public static let timelineMinHeight: CGFloat = timelineDefaultHeight
         public static let timelineExposureStripHeight: CGFloat = 24
         public static let timelineClipCornerRadius: CGFloat = RadiusTokens.sm
         public static let timelineBlockCornerRadius: CGFloat = RadiusTokens.sm

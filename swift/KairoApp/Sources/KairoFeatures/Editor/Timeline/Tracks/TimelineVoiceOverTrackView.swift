@@ -11,8 +11,8 @@ public struct TimelineVoiceOverTrackView: View {
 
     private struct MoveSnapshot {
         let id: UInt64
-        let initialStart: Double
-        let duration: Double
+        let initialPlaybackStart: Double
+        let durationMs: Double
     }
 
     public init(model: EditorModel, space: TimelineCoordinateSpace) {
@@ -28,13 +28,14 @@ public struct TimelineVoiceOverTrackView: View {
             Color.clear
 
             ForEach(Array(model.project.timeline.voiceovers.enumerated()), id: \.element.id) { index, vo in
-                if let range = space.playbackRange(sourceStart: vo.start, sourceEnd: vo.end) {
+                if let range = space.voiceOverPlaybackRange(sourceStart: vo.start, durationMs: vo.duration) {
                     let xStart = space.x(forPlaybackMs: range.start)
                     let xEnd = space.x(forPlaybackMs: range.end)
                     let width = max(LayoutTokens.Editor.timelineBlockMinWidth, xEnd - xStart)
 
                     TimelineTrackBlockView(
                         accentColor: TimelineTrackStyle.voiceOver.accentColor,
+                        selectedBorderColor: TimelineTrackStyle.voiceOver.selectedBorderColor,
                         title: "Voice \(index + 1)",
                         subtitle: EditorTimecodeFormatter.compactDuration(ms: vo.duration),
                         width: width,
@@ -45,6 +46,9 @@ public struct TimelineVoiceOverTrackView: View {
                         allowsTrimRight: false,
                         onSelect: {
                             model.selection = .voiceOver(vo.id)
+                        },
+                        onMoveBegan: {
+                            beginDrag(for: vo.id)
                         },
                         onMoveChanged: { dx in
                             moveVoiceOver(id: vo.id, translationX: dx)
@@ -61,22 +65,32 @@ public struct TimelineVoiceOverTrackView: View {
         .frame(width: space.contentWidth, height: trackHeight)
     }
 
+    private func beginDrag(for id: UInt64) {
+        guard let vo = model.project.timeline.voiceovers.first(where: { $0.id == id }) else {
+            dragSnapshot = nil
+            return
+        }
+        dragSnapshot = MoveSnapshot(
+            id: id,
+            initialPlaybackStart: space.playbackMs(forSourceMs: vo.start),
+            durationMs: vo.duration
+        )
+    }
+
     private func moveVoiceOver(id: UInt64, translationX: CGFloat) {
         if dragSnapshot == nil || dragSnapshot?.id != id {
-            guard let vo = model.project.timeline.voiceovers.first(where: { $0.id == id }) else { return }
-            dragSnapshot = MoveSnapshot(id: id, initialStart: vo.start, duration: vo.duration)
+            beginDrag(for: id)
         }
         guard let snap = dragSnapshot else { return }
-        let deltaMs = space.playbackMs(forDeltaX: translationX)
-        let moved = TimelineCoordinateSpace.movedRange(
-            initialStart: snap.initialStart,
-            initialEnd: snap.initialStart + snap.duration,
-            deltaMs: deltaMs,
-            bounds: 0...max(model.sourceDurationMs, snap.initialStart + snap.duration)
+        let deltaPbMs = space.playbackMs(forDeltaX: translationX)
+        let nextSrcStart = space.movedVoiceOverSourceStart(
+            initialPlaybackStart: snap.initialPlaybackStart,
+            durationMs: snap.durationMs,
+            deltaPlaybackMs: deltaPbMs
         )
         model.mutateProject(coalesce: true, rebuildAudio: false) { draft in
             guard let idx = draft.timeline.voiceovers.firstIndex(where: { $0.id == id }) else { return }
-            draft.timeline.voiceovers[idx].start = moved.start
+            draft.timeline.voiceovers[idx].start = nextSrcStart
         }
     }
 }

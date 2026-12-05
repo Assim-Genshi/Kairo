@@ -132,7 +132,16 @@ if [ "$NEED_CORE_BUILD" -eq 1 ]; then
     fi
 fi
 
-JOBS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+# Cap parallel Swift compiler jobs to physical cores and available RAM (~4 GB per
+# swift-frontend batch) to prevent macOS swap thrashing on 8 GB / dual-core Macs.
+PHYSICAL_CORES="$(sysctl -n hw.physicalcpu 2>/dev/null || echo 2)"
+RAM_BYTES="$(sysctl -n hw.memsize 2>/dev/null || echo 8589934592)"
+RAM_GB=$((RAM_BYTES / 1073741824))
+RAM_JOBS=$((RAM_GB / 4))
+[ "$RAM_JOBS" -lt 1 ] && RAM_JOBS=1
+JOBS="$PHYSICAL_CORES"
+[ "$RAM_JOBS" -lt "$JOBS" ] && JOBS="$RAM_JOBS"
+
 # Dedicated scratch dir keeps `build.sh` isolated from `swift test` / SourceKit-LSP
 # (avoiding `.build` lock waits and compiler-flag cache invalidation ping-pong).
 SWIFT_BUILD_DIR="${SWIFT_BUILD_DIR:-$HOME/.cache/swift-build/kairo}"
@@ -142,6 +151,8 @@ SWIFT_BUILD_ARGS=(
     -c "$CONFIG"
     -j "$JOBS"
     --disable-index-store
+    -debug-info-format none
+    -Xlinker -rpath -Xlinker @executable_path/../Frameworks
 )
 if [ "$CONFIG" = "release" ]; then
     # Parallelize Whole Module Optimization codegen across all cores.
@@ -180,11 +191,44 @@ fi
 
 APP_CONTENTS="$OUTPUT_PATH/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
+APP_FRAMEWORKS="$APP_CONTENTS/Frameworks"
 APP_RESOURCES="$APP_CONTENTS/Resources"
-mkdir -p "$APP_MACOS" "$APP_RESOURCES"
+mkdir -p "$APP_MACOS" "$APP_FRAMEWORKS" "$APP_RESOURCES"
 
 cp -f "$EXECUTABLE_BIN" "$APP_MACOS/$EXECUTABLE_NAME"
 chmod +x "$APP_MACOS/$EXECUTABLE_NAME"
+
+# Embed dynamic frameworks (e.g. kairo_coreFFI.framework) incrementally.
+shopt -s nullglob
+FOUND_FRAMEWORKS=0
+for fw in "$BIN_DIR"/*.framework; do
+    if [ -d "$fw" ]; then
+        FOUND_FRAMEWORKS=1
+        fw_name="$(basename "$fw")"
+        if command -v rsync >/dev/null 2>&1; then
+            rsync -a --delete "$fw/" "$APP_FRAMEWORKS/$fw_name/"
+        else
+            rm -rf "$APP_FRAMEWORKS/$fw_name"
+            cp -R "$fw" "$APP_FRAMEWORKS/"
+        fi
+    fi
+done
+if [ "$FOUND_FRAMEWORKS" -eq 0 ]; then
+    # Fallback: copy directly from the matching XCFramework slice if SwiftPM didn't stage it in BIN_DIR.
+    for fw in "$XCFRAMEWORK_PATH"/macos-*/*.framework; do
+        if [ -d "$fw" ]; then
+            fw_name="$(basename "$fw")"
+            if command -v rsync >/dev/null 2>&1; then
+                rsync -a --delete "$fw/" "$APP_FRAMEWORKS/$fw_name/"
+            else
+                rm -rf "$APP_FRAMEWORKS/$fw_name"
+                cp -R "$fw" "$APP_FRAMEWORKS/"
+            fi
+            break
+        fi
+    done
+fi
+shopt -u nullglob
 
 # Sync SwiftPM resource bundles incrementally (e.g. KairoApp_KairoDesignSystem.bundle)
 shopt -s nullglob
@@ -336,6 +380,15 @@ if [ "$SIGN" -eq 1 ]; then
     fi
 
     ENTITLEMENTS_PATH="$ROOT_DIR/support/entitlements.plist"
+    # Sign embedded dynamic frameworks first (nested Apple codesign order).
+    shopt -s nullglob
+    for fw in "$APP_FRAMEWORKS"/*.framework; do
+        if [ -d "$fw" ]; then
+            codesign --force --sign "$SIGN_IDENTITY" "$fw"
+        fi
+    done
+    shopt -u nullglob
+
     if [ "$SIGN_IDENTITY" = "-" ]; then
         echo "==> Signing $OUTPUT_PATH (ad-hoc with stable requirement for $BUNDLE_ID)"
         codesign --force --sign - --identifier "$BUNDLE_ID" \

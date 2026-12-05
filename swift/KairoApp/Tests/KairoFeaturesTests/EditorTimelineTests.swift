@@ -193,6 +193,15 @@ final class EditorTimelineTests: XCTestCase {
         XCTAssertEqual(TimelineTrackStyle.mask.rowHeight, LayoutTokens.Editor.timelineTrackHeight - 10)
         XCTAssertEqual(TimelineTrackStyle.voiceOver.rowHeight, LayoutTokens.Editor.timelineTrackHeight - 10)
         XCTAssertEqual(TimelineTrackStyle.layout.rowHeight, LayoutTokens.Editor.timelineTrackHeight - 10)
+
+        let expectedThreeTrackHeight =
+            LayoutTokens.Editor.timelineRulerHeight
+            + LayoutTokens.Editor.timelineRulerBottomGap
+            + LayoutTokens.Editor.timelineTrackHeight
+            + (LayoutTokens.Editor.timelineCompactTrackHeight * 2)
+            + LayoutTokens.FloatingPanel.outerPadding
+            + (SpacingTokens.xxs * 2)
+        XCTAssertEqual(LayoutTokens.Editor.timelineDefaultHeight, expectedThreeTrackHeight)
     }
 
     func testGhostPlacementCentersClampsShrinksAndHidesOverExistingBlocks() throws {
@@ -297,5 +306,88 @@ final class EditorTimelineTests: XCTestCase {
         model.undo()
         XCTAssertTrue(model.project.timeline.masks.isEmpty)
         XCTAssertTrue(model.canRedo)
+    }
+
+    func testPlaybackSpaceMovePreservesWidthAndNeverDisappearsAcrossCutsTrimAndSpeed() throws {
+        // Cut in middle: Clip 1 src [1000..4000] at 1x -> pb [0..3000]
+        //                Cut   src [4000..7000] omitted
+        //                Clip 2 src [7000..11000] at 2x -> pb [3000..5000]
+        let links = [
+            TimeMapLinkDto(pbStart: 0, pbEnd: 3_000, srcStart: 1_000, srcEnd: 4_000, speed: 1.0, sliceIndex: 0),
+            TimeMapLinkDto(pbStart: 3_000, pbEnd: 5_000, srcStart: 7_000, srcEnd: 11_000, speed: 2.0, sliceIndex: 1),
+        ]
+        let space = TimelineCoordinateSpace(durationMs: 5_000, contentWidth: 500, links: links)
+
+        // Start with a 1500ms-wide block on Clip 1: pb [500..2000]
+        // 1) Move across the cut seam onto Clip 2 (+2000ms playback) -> pb [2500..4000]
+        let acrossCut = space.movedSourceRange(
+            initialPlaybackStart: 500,
+            initialPlaybackEnd: 2_000,
+            deltaPlaybackMs: 2_000
+        )
+        let pbAcrossCut = try XCTUnwrap(space.playbackRange(sourceStart: acrossCut.start, sourceEnd: acrossCut.end))
+        XCTAssertEqual(pbAcrossCut.start, 2_500, accuracy: 0.01)
+        XCTAssertEqual(pbAcrossCut.end, 4_000, accuracy: 0.01)
+        XCTAssertEqual(pbAcrossCut.end - pbAcrossCut.start, 1_500, accuracy: 0.01)
+
+        // 2) Drag far past the trimmed right edge (+10_000ms) -> clamps cleanly at pb [3500..5000], never shrinks or vanishes
+        let clampedRight = space.movedSourceRange(
+            initialPlaybackStart: 500,
+            initialPlaybackEnd: 2_000,
+            deltaPlaybackMs: 10_000
+        )
+        let pbRight = try XCTUnwrap(space.playbackRange(sourceStart: clampedRight.start, sourceEnd: clampedRight.end))
+        XCTAssertEqual(pbRight.start, 3_500, accuracy: 0.01)
+        XCTAssertEqual(pbRight.end, 5_000, accuracy: 0.01)
+        XCTAssertEqual(pbRight.end - pbRight.start, 1_500, accuracy: 0.01)
+
+        // 3) Drag far past the trimmed left edge (-10_000ms) -> clamps cleanly at pb [0..1500]
+        let clampedLeft = space.movedSourceRange(
+            initialPlaybackStart: 500,
+            initialPlaybackEnd: 2_000,
+            deltaPlaybackMs: -10_000
+        )
+        let pbLeft = try XCTUnwrap(space.playbackRange(sourceStart: clampedLeft.start, sourceEnd: clampedLeft.end))
+        XCTAssertEqual(pbLeft.start, 0, accuracy: 0.01)
+        XCTAssertEqual(pbLeft.end, 1_500, accuracy: 0.01)
+
+        // 4) Trim right edge onto 2x clip tracks playback delta 1:1
+        let trimmedRight = space.trimmedSourceRange(
+            initialSourceStart: 1_500,
+            initialSourceEnd: 3_000,
+            initialPlaybackStart: 500,
+            initialPlaybackEnd: 2_000,
+            edge: .right,
+            deltaPlaybackMs: 2_000,
+            minSourceLengthMs: 1_000
+        )
+        let pbTrimmed = try XCTUnwrap(space.playbackRange(sourceStart: trimmedRight.start, sourceEnd: trimmedRight.end))
+        XCTAssertEqual(pbTrimmed.start, 500, accuracy: 0.01)
+        XCTAssertEqual(pbTrimmed.end, 4_000, accuracy: 0.01)
+
+        // 5) Voice-Over plays at 1x playback duration from its source anchor across cuts & 2x speed
+        let voAcrossCutSrcStart = space.movedVoiceOverSourceStart(
+            initialPlaybackStart: 500,
+            durationMs: 1_500,
+            deltaPlaybackMs: 2_000
+        )
+        let voAcrossCutRange = try XCTUnwrap(
+            space.voiceOverPlaybackRange(sourceStart: voAcrossCutSrcStart, durationMs: 1_500)
+        )
+        XCTAssertEqual(voAcrossCutRange.start, 2_500, accuracy: 0.01)
+        XCTAssertEqual(voAcrossCutRange.end, 4_000, accuracy: 0.01)
+        XCTAssertEqual(voAcrossCutRange.end - voAcrossCutRange.start, 1_500, accuracy: 0.01)
+
+        let voClampedRightSrcStart = space.movedVoiceOverSourceStart(
+            initialPlaybackStart: 500,
+            durationMs: 1_500,
+            deltaPlaybackMs: 10_000
+        )
+        let voClampedRightRange = try XCTUnwrap(
+            space.voiceOverPlaybackRange(sourceStart: voClampedRightSrcStart, durationMs: 1_500)
+        )
+        XCTAssertEqual(voClampedRightRange.start, 3_500, accuracy: 0.01)
+        XCTAssertEqual(voClampedRightRange.end, 5_000, accuracy: 0.01)
+        XCTAssertEqual(voClampedRightRange.end - voClampedRightRange.start, 1_500, accuracy: 0.01)
     }
 }

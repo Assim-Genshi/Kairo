@@ -12,8 +12,10 @@ public struct TimelineZoomTrackView: View {
 
     private struct RangeSnapshot {
         let id: UInt64
-        let initialStart: Double
-        let initialEnd: Double
+        let initialSourceStart: Double
+        let initialSourceEnd: Double
+        let initialPlaybackStart: Double
+        let initialPlaybackEnd: Double
     }
 
     public init(model: EditorModel, space: TimelineCoordinateSpace) {
@@ -55,6 +57,7 @@ public struct TimelineZoomTrackView: View {
 
                     TimelineTrackBlockView(
                         accentColor: TimelineTrackStyle.zoom.accentColor,
+                        selectedBorderColor: TimelineTrackStyle.zoom.selectedBorderColor,
                         title: String(format: "%.1f×", zoom.scale),
                         subtitle: zoom.mode.kind.label,
                         width: width,
@@ -67,17 +70,26 @@ public struct TimelineZoomTrackView: View {
                         onSelect: {
                             model.selection = .zoom(zoom.id)
                         },
+                        onMoveBegan: {
+                            beginDrag(for: zoom.id)
+                        },
                         onMoveChanged: { dx in
                             moveZoom(id: zoom.id, translationX: dx)
                         },
                         onMoveEnded: {
                             dragSnapshot = nil
                         },
+                        onTrimLeftBegan: {
+                            beginDrag(for: zoom.id)
+                        },
                         onTrimLeftChanged: { dx in
                             trimZoom(id: zoom.id, edge: .left, translationX: dx)
                         },
                         onTrimLeftEnded: {
                             dragSnapshot = nil
+                        },
+                        onTrimRightBegan: {
+                            beginDrag(for: zoom.id)
                         },
                         onTrimRightChanged: { dx in
                             trimZoom(id: zoom.id, edge: .right, translationX: dx)
@@ -116,24 +128,37 @@ public struct TimelineZoomTrackView: View {
         )
     }
 
-    private func ensureSnapshot(for id: UInt64) -> RangeSnapshot? {
+    private func beginDrag(for id: UInt64) {
+        guard let zoom = model.project.timeline.zooms.first(where: { $0.id == id }),
+              let pb = space.playbackRange(sourceStart: zoom.start, sourceEnd: zoom.end)
+        else {
+            dragSnapshot = nil
+            return
+        }
+        dragSnapshot = RangeSnapshot(
+            id: id,
+            initialSourceStart: zoom.start,
+            initialSourceEnd: zoom.end,
+            initialPlaybackStart: pb.start,
+            initialPlaybackEnd: pb.end
+        )
+    }
+
+    private func currentSnapshot(for id: UInt64) -> RangeSnapshot? {
         if let dragSnapshot, dragSnapshot.id == id {
             return dragSnapshot
         }
-        guard let zoom = model.project.timeline.zooms.first(where: { $0.id == id }) else { return nil }
-        let snap = RangeSnapshot(id: id, initialStart: zoom.start, initialEnd: zoom.end)
-        dragSnapshot = snap
-        return snap
+        beginDrag(for: id)
+        return dragSnapshot
     }
 
     private func moveZoom(id: UInt64, translationX: CGFloat) {
-        guard let snap = ensureSnapshot(for: id) else { return }
-        let deltaMs = space.playbackMs(forDeltaX: translationX)
-        let moved = TimelineCoordinateSpace.movedRange(
-            initialStart: snap.initialStart,
-            initialEnd: snap.initialEnd,
-            deltaMs: deltaMs,
-            bounds: 0...model.sourceDurationMs
+        guard let snap = currentSnapshot(for: id) else { return }
+        let deltaPbMs = space.playbackMs(forDeltaX: translationX)
+        let moved = space.movedSourceRange(
+            initialPlaybackStart: snap.initialPlaybackStart,
+            initialPlaybackEnd: snap.initialPlaybackEnd,
+            deltaPlaybackMs: deltaPbMs
         )
         model.mutateProject(coalesce: true, rebuildAudio: false) { draft in
             guard let idx = draft.timeline.zooms.firstIndex(where: { $0.id == id }) else { return }
@@ -143,15 +168,16 @@ public struct TimelineZoomTrackView: View {
     }
 
     private func trimZoom(id: UInt64, edge: TimelineCoordinateSpace.TrimEdge, translationX: CGFloat) {
-        guard let snap = ensureSnapshot(for: id) else { return }
-        let deltaMs = space.playbackMs(forDeltaX: translationX)
-        let trimmed = TimelineCoordinateSpace.trimmedRange(
-            initialStart: snap.initialStart,
-            initialEnd: snap.initialEnd,
+        guard let snap = currentSnapshot(for: id) else { return }
+        let deltaPbMs = space.playbackMs(forDeltaX: translationX)
+        let trimmed = space.trimmedSourceRange(
+            initialSourceStart: snap.initialSourceStart,
+            initialSourceEnd: snap.initialSourceEnd,
+            initialPlaybackStart: snap.initialPlaybackStart,
+            initialPlaybackEnd: snap.initialPlaybackEnd,
             edge: edge,
-            deltaMs: deltaMs,
-            bounds: 0...model.sourceDurationMs,
-            minLengthMs: KairoZoom.minLengthMs
+            deltaPlaybackMs: deltaPbMs,
+            minSourceLengthMs: KairoZoom.minLengthMs
         )
         model.mutateProject(coalesce: true, rebuildAudio: false) { draft in
             guard let idx = draft.timeline.zooms.firstIndex(where: { $0.id == id }) else { return }

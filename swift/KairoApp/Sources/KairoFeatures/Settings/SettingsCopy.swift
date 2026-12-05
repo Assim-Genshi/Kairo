@@ -12,4 +12,7 @@ public enum SettingsCopy {
     public static let iconVariantLineDuo = "Duo"
     public static let iconVariantFill = "Fill"
     public static let iconVariantSolidTint = "Tint"
+    public static let canvasDotsLabel = "Canvas Dots"
+    public static let canvasDotsOff = "Off"
+    public static let canvasDotsOn = "On"
 }

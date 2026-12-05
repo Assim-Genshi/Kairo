@@ -75,6 +75,33 @@ public struct TimelineCoordinateSpace: Equatable, Sendable {
         return (pbStart, pbEnd)
     }
 
+    /// Projects a normal-speed voice-over (`sourceStart` anchored in source time, `durationMs`
+    /// played at 1× playback speed) into visible playback milliseconds, matching `kairo-engine`'s
+    /// audio mixer so voice-overs keep constant playback width across cuts and speed ramps.
+    public func voiceOverPlaybackRange(
+        sourceStart: Double,
+        durationMs voiceOverDurationMs: Double
+    ) -> (start: Double, end: Double)? {
+        guard voiceOverDurationMs > 0 else { return nil }
+        let pbStart = playbackMs(forSourceMs: sourceStart)
+        let pbEnd = min(durationMs, pbStart + voiceOverDurationMs)
+        guard pbEnd - pbStart >= 1.0 else { return nil }
+        return (pbStart, pbEnd)
+    }
+
+    /// Moves a normal-speed voice-over along the visible playback timeline by `deltaPlaybackMs`
+    /// and returns the new source-time anchor without shrinking or hiding it at cuts or ends.
+    public func movedVoiceOverSourceStart(
+        initialPlaybackStart: Double,
+        durationMs voiceOverDurationMs: Double,
+        deltaPlaybackMs: Double
+    ) -> Double {
+        let visibleDuration = min(max(0.0, voiceOverDurationMs), durationMs)
+        let maxPbStart = max(0.0, durationMs - visibleDuration)
+        let nextPbStart = min(max(initialPlaybackStart + deltaPlaybackMs, 0.0), maxPbStart)
+        return sourceMs(forPlaybackMs: nextPbStart)
+    }
+
     /// Computes legal source-time trim bounds for `slices[index]` so clips never overlap
     /// neighbors or extend past `[0, sourceDurationMs]`.
     public static func sliceTrimBounds(
@@ -124,5 +151,52 @@ public struct TimelineCoordinateSpace: Equatable, Sendable {
         let maxStart = max(bounds.lowerBound, bounds.upperBound - length)
         let nextStart = min(max(initialStart + deltaMs, bounds.lowerBound), maxStart)
         return (nextStart, nextStart + length)
+    }
+
+    /// Moves a range in visible playback coordinates by `deltaPlaybackMs` and maps back to
+    /// source time. Preserves exact playback width across cuts, trimmed clip boundaries, and
+    /// speed ramps so moving a block never scales, self-trims, or disappears into a cut.
+    public func movedSourceRange(
+        initialPlaybackStart: Double,
+        initialPlaybackEnd: Double,
+        deltaPlaybackMs: Double
+    ) -> (start: Double, end: Double) {
+        let pbLength = max(1.0, min(initialPlaybackEnd - initialPlaybackStart, durationMs))
+        let maxPbStart = max(0.0, durationMs - pbLength)
+        let nextPbStart = min(max(initialPlaybackStart + deltaPlaybackMs, 0.0), maxPbStart)
+        let nextPbEnd = nextPbStart + pbLength
+        let nextSrcStart = sourceMs(forPlaybackMs: nextPbStart)
+        let nextSrcEnd = max(nextSrcStart, sourceMs(forPlaybackMs: nextPbEnd))
+        return (nextSrcStart, nextSrcEnd)
+    }
+
+    /// Trims one edge of a source range in visible playback coordinates so the dragged handle
+    /// tracks the pointer 1:1 across speed ramps and stays within visible kept clips.
+    public func trimmedSourceRange(
+        initialSourceStart: Double,
+        initialSourceEnd: Double,
+        initialPlaybackStart: Double,
+        initialPlaybackEnd: Double,
+        edge: TrimEdge,
+        deltaPlaybackMs: Double,
+        minSourceLengthMs: Double
+    ) -> (start: Double, end: Double) {
+        let minSrcBound = sourceMs(forPlaybackMs: 0.0)
+        let maxSrcBound = sourceMs(forPlaybackMs: durationMs)
+
+        switch edge {
+        case .left:
+            let candidatePbStart = min(max(initialPlaybackStart + deltaPlaybackMs, 0.0), initialPlaybackEnd)
+            let candidateSrcStart = sourceMs(forPlaybackMs: candidatePbStart)
+            let upper = max(minSrcBound, initialSourceEnd - minSourceLengthMs)
+            let nextSrcStart = min(max(candidateSrcStart, minSrcBound), upper)
+            return (nextSrcStart, initialSourceEnd)
+        case .right:
+            let candidatePbEnd = max(min(initialPlaybackEnd + deltaPlaybackMs, durationMs), initialPlaybackStart)
+            let candidateSrcEnd = sourceMs(forPlaybackMs: candidatePbEnd)
+            let lower = min(maxSrcBound, initialSourceStart + minSourceLengthMs)
+            let nextSrcEnd = max(min(candidateSrcEnd, maxSrcBound), lower)
+            return (initialSourceStart, nextSrcEnd)
+        }
     }
 }

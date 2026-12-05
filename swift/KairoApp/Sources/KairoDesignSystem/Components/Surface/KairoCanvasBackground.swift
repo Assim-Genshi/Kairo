@@ -2,13 +2,15 @@ import AppKit
 import CoreGraphics
 import SwiftUI
 
-/// Dotted canvas window backdrop that supports Kairo's global Translucent setting
-/// (`@Environment(\.kairoIsTranslucent)`).
+/// Canvas window backdrop that supports Kairo's global Translucent setting
+/// (`@Environment(\.kairoIsTranslucent)`) and optional dot grid
+/// (`@Environment(\.kairoShowsCanvasDots)`).
 ///
 /// Renders a native `.behindWindow` blur material when translucent is enabled, tinted with
-/// `ColorTokens.editorStageBackground`, topped with a subtle uniform dot grid.
+/// `ColorTokens.editorStageBackground`, and optionally topped with a subtle uniform dot grid.
 public struct KairoCanvasBackground: View {
     @Environment(\.kairoIsTranslucent) private var isTranslucent
+    @Environment(\.kairoShowsCanvasDots) private var showsDots
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init() {}
@@ -28,9 +30,13 @@ public struct KairoCanvasBackground: View {
             ColorTokens.editorStageBackground
                 .opacity(isTranslucent ? TranslucentStyleTokens.tintValue : 1.0)
 
-            KairoCanvasDotGridLayer()
+            if showsDots {
+                KairoCanvasDotGridLayer()
+                    .transition(.opacity)
+            }
         }
         .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isTranslucent)
+        .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: showsDots)
         .allowsHitTesting(false)
     }
 }

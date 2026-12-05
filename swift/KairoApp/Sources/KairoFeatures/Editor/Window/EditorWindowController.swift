@@ -136,5 +136,6 @@ private struct EditorWorkspaceRootView: View {
         .ignoresSafeArea(.container, edges: .top)
         .kairoTranslucent(themeModel.isTranslucent)
         .kairoIconVariant(themeModel.iconVariant)
+        .kairoCanvasDots(themeModel.showsCanvasDots)
     }
 }

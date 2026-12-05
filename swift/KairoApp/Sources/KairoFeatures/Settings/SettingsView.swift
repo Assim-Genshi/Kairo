@@ -15,6 +15,11 @@ public struct SettingsView: View {
         KairoSegmentOption(value: true, title: SettingsCopy.translucentOn),
     ]
 
+    private static let canvasDotsOptions: [KairoSegmentOption<Bool>] = [
+        KairoSegmentOption(value: false, title: SettingsCopy.canvasDotsOff),
+        KairoSegmentOption(value: true, title: SettingsCopy.canvasDotsOn),
+    ]
+
     private static let iconVariantOptions: [KairoSegmentOption<KubaiLineVariant>] = [
         KairoSegmentOption(value: .outline, title: SettingsCopy.iconVariantOutline),
         KairoSegmentOption(value: .lineDuo, title: SettingsCopy.iconVariantLineDuo),
@@ -51,6 +56,19 @@ public struct SettingsView: View {
             }
 
             HStack(spacing: SpacingTokens.Stack.relaxed) {
+                Text(SettingsCopy.canvasDotsLabel)
+                    .font(TypographyTokens.controlLabel)
+                    .foregroundStyle(ColorTokens.contentPrimary)
+
+                Spacer(minLength: SpacingTokens.Stack.relaxed)
+
+                KairoSegmentedTabs(
+                    selection: $themeModel.showsCanvasDots,
+                    options: Self.canvasDotsOptions
+                )
+            }
+
+            HStack(spacing: SpacingTokens.Stack.relaxed) {
                 Text(SettingsCopy.iconVariantLabel)
                     .font(TypographyTokens.controlLabel)
                     .foregroundStyle(ColorTokens.contentPrimary)
@@ -68,6 +86,7 @@ public struct SettingsView: View {
         .background(ColorTokens.primary.ignoresSafeArea())
         .kairoTranslucent(themeModel.isTranslucent)
         .kairoIconVariant(themeModel.iconVariant)
+        .kairoCanvasDots(themeModel.showsCanvasDots)
         .overlay {
             KairoTooltipHostView()
         }

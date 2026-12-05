@@ -123,14 +123,26 @@ public enum ColorTokens {
     /// Zoom keyframe track accent.
     public static let trackZoom = Color(hex: 0x8B5CF6)
 
+    /// Deeper shade of `trackZoom` for selected zoom block borders.
+    public static let trackZoomBorder = Color(hex: 0x5B21B6)
+
     /// Privacy mask / highlight track accent.
     public static let trackMask = Color(hex: 0xF59E0B)
+
+    /// Deeper shade of `trackMask` for selected mask block borders.
+    public static let trackMaskBorder = Color(hex: 0xB45309)
 
     /// Voice-over narration track accent.
     public static let trackVoiceOver = Color(hex: 0x10B981)
 
+    /// Deeper shade of `trackVoiceOver` for selected voice-over block borders.
+    public static let trackVoiceOverBorder = Color(hex: 0x047857)
+
     /// Camera layout override track accent.
     public static let trackLayout = Color(hex: 0x06B6D4)
+
+    /// Deeper shade of `trackLayout` for selected camera layout block borders.
+    public static let trackLayoutBorder = Color(hex: 0x0E7490)
 
     /// Mask exposure warning strip accent.
     public static let trackWarning = Color(hex: 0xEF4444)

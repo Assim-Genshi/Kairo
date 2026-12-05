@@ -7,7 +7,7 @@ description = "UniFFI + C-ABI Metal bridge exposing kairo-engine to Swift/macOS"
 
 [lib]
 name = "kairo_core"
-crate-type = ["staticlib", "rlib"]
+crate-type = ["cdylib", "rlib"]
 
 [[bin]]
 name = "uniffi-bindgen"
