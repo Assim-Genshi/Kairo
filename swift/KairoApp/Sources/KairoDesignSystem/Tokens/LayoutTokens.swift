@@ -246,6 +246,7 @@ public enum LayoutTokens {
         public static let libraryDefaultWidth: CGFloat = 900
         public static let libraryDefaultHeight: CGFloat = 620
         public static let libraryCardMinWidth: CGFloat = 240
+        public static let libraryCardThumbnailAspectRatio: CGFloat = 16.0 / 10.0
         public static let librarySearchMaxWidth: CGFloat = 260
 
         public static let sidebarRailWidth: CGFloat = 72
@@ -270,21 +271,27 @@ public enum LayoutTokens {
         public static let timelineRulerHeight: CGFloat = 30
         public static let timelineRulerDotSize: CGFloat = 3
         public static let timelineRulerLabelInset: CGFloat = 24
-        public static let timelineRulerBottomGap: CGFloat = SpacingTokens.sm
+        public static let timelineRulerBottomGap: CGFloat = SpacingTokens.xs
+        public static let timelineIslandPadding: CGFloat = SpacingTokens.sm
+        public static let timelineEdgeFadeWidth: CGFloat = SpacingTokens.xl
+        public static let timelineTrailingHeadroomRatio: Double = 0.20
+        public static let timelineMinDurationMs: Double = 10_000.0
         public static let timelineTrackHeight: CGFloat = 56
         public static let timelineCompactTrackHeight: CGFloat = timelineTrackHeight - 10
-        /// Fits the fixed ruler pill plus the 3 default tracks (Video, Zoom, Masks) cleanly without dead space.
+        /// Fits the floating island with its transparent ruler plus the 3 default tracks (Video, Zoom, Masks).
         public static let timelineDefaultHeight: CGFloat =
             timelineRulerHeight
             + timelineRulerBottomGap
             + timelineTrackHeight
-            + (timelineCompactTrackHeight * 2)
+            + (timelineCompactTrackHeight * 3)
+            + (SpacingTokens.xs * 2)
             + FloatingPanel.outerPadding
-            + (SpacingTokens.xxs * 2)
         public static let timelineMinHeight: CGFloat = timelineDefaultHeight
         public static let timelineExposureStripHeight: CGFloat = 24
+        public static let timelineWarningBarHeight: CGFloat = 3
         public static let timelineClipCornerRadius: CGFloat = RadiusTokens.sm
         public static let timelineBlockCornerRadius: CGFloat = RadiusTokens.sm
+        public static let timelineClipSeamGap: CGFloat = 24
         public static let timelineGhostBorderWidth: CGFloat = 1.25
         public static let timelineGhostDashLength: CGFloat = 5
         public static let timelineGhostDashGap: CGFloat = 4
@@ -295,8 +302,12 @@ public enum LayoutTokens {
         )
         public static let timelineClipThumbnailMaxDimension: CGFloat = 160
         public static let timelineHandleWidth: CGFloat = 8
+        public static let timelineMinHandleWidth: CGFloat = 5
         public static let timelineBlockMinWidth: CGFloat = 14
-        public static let timelineSeamPillSize: CGFloat = 22
+        public static let timelineSeamPillSize: CGFloat = 20
+        public static let timelineSnapThresholdPx: CGFloat = 6
+        public static let timelineMinClipLengthMs: Double = 250.0
+        public static let timelineMinLayoutLengthMs: Double = 400.0
         public static let playheadWidth: CGFloat = 2
         public static let playheadKnobSize: CGFloat = timelineRulerHeight - (SpacingTokens.xs * 2)
         public static let playheadKnobCornerRadius: CGFloat = RadiusTokens.xs

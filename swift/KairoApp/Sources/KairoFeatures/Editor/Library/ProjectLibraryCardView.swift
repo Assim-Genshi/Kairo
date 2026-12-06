@@ -51,38 +51,34 @@ public struct ProjectLibraryCardView: View {
         let thumbnailRadius = RadiusTokens.concentricInner(outer: outerRadius, padding: cardPadding)
 
         VStack(alignment: .leading, spacing: SpacingTokens.sm) {
-            ZStack(alignment: .bottomTrailing) {
-                Group {
+            ColorTokens.editorStageBackground
+                .aspectRatio(LayoutTokens.Editor.libraryCardThumbnailAspectRatio, contentMode: .fit)
+                .overlay {
                     if let thumbnail {
                         Image(nsImage: thumbnail)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
                     } else {
-                        ColorTokens.editorStageBackground
-                            .overlay {
-                                KairoIconView(.film, size: LayoutTokens.Controls.regularIconSize)
-                                    .foregroundStyle(ColorTokens.contentDimmed)
-                            }
+                        KairoIconView(.film, size: LayoutTokens.Controls.regularIconSize)
+                            .foregroundStyle(ColorTokens.contentDimmed)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(16.0 / 10.0, contentMode: .fill)
                 .clipped()
-
-                Text(EditorTimecodeFormatter.compactDuration(ms: project.durationMs))
-                    .font(TypographyTokens.monoSmall)
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, SpacingTokens.sm)
-                    .padding(.vertical, SpacingTokens.xxs)
-                    .background(ColorTokens.pickerDim)
-                    .clipShape(.rect(cornerRadius: RadiusTokens.xs, style: .continuous))
-                    .padding(SpacingTokens.sm)
-            }
-            .clipShape(.rect(cornerRadius: thumbnailRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: thumbnailRadius, style: .continuous)
-                    .strokeBorder(ColorTokens.borderPrimary, lineWidth: BorderTokens.hairlineBorder)
-            }
+                .overlay(alignment: .bottomTrailing) {
+                    Text(EditorTimecodeFormatter.compactDuration(ms: project.durationMs))
+                        .font(TypographyTokens.monoSmall)
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, SpacingTokens.sm)
+                        .padding(.vertical, SpacingTokens.xxs)
+                        .background(ColorTokens.pickerDim)
+                        .clipShape(.rect(cornerRadius: RadiusTokens.xs, style: .continuous))
+                        .padding(SpacingTokens.sm)
+                }
+                .clipShape(.rect(cornerRadius: thumbnailRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: thumbnailRadius, style: .continuous)
+                        .strokeBorder(ColorTokens.borderPrimary, lineWidth: BorderTokens.hairlineBorder)
+                }
 
             HStack(alignment: .center, spacing: SpacingTokens.sm) {
                 VStack(alignment: .leading, spacing: SpacingTokens.xxs) {
@@ -133,6 +129,7 @@ public struct ProjectLibraryCardView: View {
                 .accessibilityLabel("Project Actions")
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(cardPadding)
         .background {
             ZStack {

@@ -1,11 +1,13 @@
+import AppKit
 import SwiftUI
 import KairoDesignSystem
 import KairoKit
 
-/// Voice-over narration track supporting selection and horizontal repositioning along the timeline.
+/// Voice-over narration track supporting selection, magnetic snapping, and horizontal repositioning.
 public struct TimelineVoiceOverTrackView: View {
     private let model: EditorModel
     private let space: TimelineCoordinateSpace
+    private let onSnapGuideChanged: (CGFloat?) -> Void
 
     @State private var dragSnapshot: MoveSnapshot?
 
@@ -13,11 +15,17 @@ public struct TimelineVoiceOverTrackView: View {
         let id: UInt64
         let initialPlaybackStart: Double
         let durationMs: Double
+        let snapTargetsPb: [Double]
     }
 
-    public init(model: EditorModel, space: TimelineCoordinateSpace) {
+    public init(
+        model: EditorModel,
+        space: TimelineCoordinateSpace,
+        onSnapGuideChanged: @escaping (CGFloat?) -> Void = { _ in }
+    ) {
         self.model = model
         self.space = space
+        self.onSnapGuideChanged = onSnapGuideChanged
     }
 
     public var body: some View {
@@ -28,8 +36,7 @@ public struct TimelineVoiceOverTrackView: View {
             Color.clear
 
             TimelineTrackLaneBackgroundView(
-                trackAccent: TimelineTrackStyle.voiceOver.accentColor,
-                width: space.contentWidth,
+                width: space.playbackWidth,
                 height: blockHeight
             )
 
@@ -61,6 +68,7 @@ public struct TimelineVoiceOverTrackView: View {
                         },
                         onMoveEnded: {
                             dragSnapshot = nil
+                            onSnapGuideChanged(nil)
                             model.flushAudioRebuild()
                         }
                     )
@@ -76,10 +84,21 @@ public struct TimelineVoiceOverTrackView: View {
             dragSnapshot = nil
             return
         }
+
+        var snapTargets: [Double] = [0.0, space.durationMs, model.playheadMs]
+        snapTargets.append(contentsOf: space.links.dropFirst().map(\.pbStart))
+        for other in model.project.timeline.voiceovers where other.id != id {
+            if let otherPb = space.voiceOverPlaybackRange(sourceStart: other.start, durationMs: other.duration) {
+                snapTargets.append(otherPb.start)
+                snapTargets.append(otherPb.end)
+            }
+        }
+
         dragSnapshot = MoveSnapshot(
             id: id,
             initialPlaybackStart: space.playbackMs(forSourceMs: vo.start),
-            durationMs: vo.duration
+            durationMs: vo.duration,
+            snapTargetsPb: snapTargets
         )
     }
 
@@ -89,14 +108,18 @@ public struct TimelineVoiceOverTrackView: View {
         }
         guard let snap = dragSnapshot else { return }
         let deltaPbMs = space.playbackMs(forDeltaX: translationX)
-        let nextSrcStart = space.movedVoiceOverSourceStart(
+        let snapEnabled = !NSEvent.modifierFlags.contains(.option)
+        let moved = space.movedVoiceOverSourceStart(
             initialPlaybackStart: snap.initialPlaybackStart,
             durationMs: snap.durationMs,
-            deltaPlaybackMs: deltaPbMs
+            deltaPlaybackMs: deltaPbMs,
+            snapTargetsPb: snap.snapTargetsPb,
+            snapEnabled: snapEnabled
         )
+        onSnapGuideChanged(moved.snappedPlaybackMs.map(space.x(forPlaybackMs:)))
         model.mutateProject(coalesce: true, rebuildAudio: false) { draft in
             guard let idx = draft.timeline.voiceovers.firstIndex(where: { $0.id == id }) else { return }
-            draft.timeline.voiceovers[idx].start = nextSrcStart
+            draft.timeline.voiceovers[idx].start = moved.sourceStart
         }
     }
 }

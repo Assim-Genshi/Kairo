@@ -1,36 +1,69 @@
 import CoreGraphics
 import Foundation
+import KairoDesignSystem
 import KairoKit
 
-/// Pure coordinate projection and drag-snapshot trim math between timeline pixels,
-/// playback milliseconds, and source recording milliseconds.
+/// Pure coordinate projection and drag-snapshot trim/move math between timeline pixels,
+/// playback milliseconds, timeline canvas duration (with +20% trailing headroom), and source milliseconds.
 public struct TimelineCoordinateSpace: Equatable, Sendable {
+    public struct ClipVisualFrame: Equatable, Sendable {
+        public let x: CGFloat
+        public let width: CGFloat
+    }
+
+    /// Actual edited video playback duration in milliseconds.
     public let durationMs: Double
+    /// Total horizontal timeline span in milliseconds (`>= durationMs`, including trailing headroom).
+    public let timelineDurationMs: Double
     public let contentWidth: CGFloat
     public let links: [TimeMapLinkDto]
 
-    public init(durationMs: Double, contentWidth: CGFloat, links: [TimeMapLinkDto]) {
-        self.durationMs = max(1.0, durationMs)
+    public init(
+        durationMs: Double,
+        timelineDurationMs: Double? = nil,
+        contentWidth: CGFloat,
+        links: [TimeMapLinkDto]
+    ) {
+        let safeDuration = max(1.0, durationMs)
+        self.durationMs = safeDuration
+        self.timelineDurationMs = max(safeDuration, timelineDurationMs ?? safeDuration)
         self.contentWidth = max(1.0, contentWidth)
         self.links = links
     }
 
+    /// Computes the default pro-timeline canvas duration: always at least +20% past the video
+    /// duration and floored at `minDurationMs` so short recordings remain comfortable to edit.
+    public static func defaultTimelineDurationMs(
+        forPlaybackMs playbackDurationMs: Double,
+        headroomRatio: Double = LayoutTokens.Editor.timelineTrailingHeadroomRatio,
+        minDurationMs: Double = LayoutTokens.Editor.timelineMinDurationMs
+    ) -> Double {
+        let safePlayback = max(1.0, playbackDurationMs)
+        return max(safePlayback * (1.0 + max(0, headroomRatio)), minDurationMs)
+    }
+
     public var pixelsPerMs: CGFloat {
-        contentWidth / CGFloat(durationMs)
+        contentWidth / CGFloat(timelineDurationMs)
+    }
+
+    /// Pixel width of the active video playback span (`0...durationMs`).
+    public var playbackWidth: CGFloat {
+        x(forPlaybackMs: durationMs)
     }
 
     public func x(forPlaybackMs ms: Double) -> CGFloat {
-        let clamped = min(max(ms, 0), durationMs)
-        return CGFloat(clamped / durationMs) * contentWidth
+        let clamped = min(max(ms, 0), timelineDurationMs)
+        return CGFloat(clamped / timelineDurationMs) * contentWidth
     }
 
+    /// Converts a pixel x-position into a valid playback timestamp clamped to `0...durationMs`.
     public func playbackMs(forX x: CGFloat) -> Double {
         let fraction = min(max(Double(x / contentWidth), 0), 1)
-        return fraction * durationMs
+        return min(fraction * timelineDurationMs, durationMs)
     }
 
     public func playbackMs(forDeltaX deltaX: CGFloat) -> Double {
-        Double(deltaX / contentWidth) * durationMs
+        Double(deltaX / contentWidth) * timelineDurationMs
     }
 
     /// Projects a source timestamp to the nearest playback timestamp using Rust's `TimeMapLinkDto` segments.
@@ -94,24 +127,113 @@ public struct TimelineCoordinateSpace: Equatable, Sendable {
     public func movedVoiceOverSourceStart(
         initialPlaybackStart: Double,
         durationMs voiceOverDurationMs: Double,
-        deltaPlaybackMs: Double
-    ) -> Double {
+        deltaPlaybackMs: Double,
+        snapTargetsPb: [Double] = [],
+        snapEnabled: Bool = false
+    ) -> (sourceStart: Double, snappedPlaybackMs: Double?) {
         let visibleDuration = min(max(0.0, voiceOverDurationMs), durationMs)
         let maxPbStart = max(0.0, durationMs - visibleDuration)
-        let nextPbStart = min(max(initialPlaybackStart + deltaPlaybackMs, 0.0), maxPbStart)
-        return sourceMs(forPlaybackMs: nextPbStart)
+        var nextPbStart = min(max(initialPlaybackStart + deltaPlaybackMs, 0.0), maxPbStart)
+        var snappedGuide: Double?
+
+        if snapEnabled, !snapTargetsPb.isEmpty {
+            let leadSnap = TimelineSnapEngine.snap(
+                candidateMs: nextPbStart,
+                targetsMs: snapTargetsPb,
+                in: self,
+                thresholdPx: LayoutTokens.Editor.timelineSnapThresholdPx
+            )
+            let tailSnap = TimelineSnapEngine.snap(
+                candidateMs: nextPbStart + visibleDuration,
+                targetsMs: snapTargetsPb,
+                in: self,
+                thresholdPx: LayoutTokens.Editor.timelineSnapThresholdPx
+            )
+            let leadDist = leadSnap.didSnap ? abs(leadSnap.valueMs - nextPbStart) : .infinity
+            let tailDist = tailSnap.didSnap ? abs(tailSnap.valueMs - (nextPbStart + visibleDuration)) : .infinity
+            if leadDist <= tailDist, leadSnap.didSnap {
+                nextPbStart = min(max(leadSnap.valueMs, 0.0), maxPbStart)
+                snappedGuide = leadSnap.valueMs
+            } else if tailSnap.didSnap {
+                nextPbStart = min(max(tailSnap.valueMs - visibleDuration, 0.0), maxPbStart)
+                snappedGuide = tailSnap.valueMs
+            }
+        }
+
+        return (sourceMs(forPlaybackMs: nextPbStart), snappedGuide)
     }
 
-    /// Computes legal source-time trim bounds for `slices[index]` so clips never overlap
-    /// neighbors or extend past `[0, sourceDurationMs]`.
+    /// Computes a purely visual frame for a video clip block that leaves `seamGap` between adjacent
+    /// clips so circular cursor-transition badges sit cleanly in the gap without creating a real
+    /// time gap in playback or blocking adjacent trim handles.
+    public static func videoClipVisualFrame(
+        sliceIndex: Int,
+        sliceCount: Int,
+        rawXStart: CGFloat,
+        rawXEnd: CGFloat,
+        seamGap: CGFloat = LayoutTokens.Editor.timelineClipSeamGap,
+        minVisibleWidth: CGFloat = LayoutTokens.Editor.timelineBlockMinWidth
+    ) -> ClipVisualFrame {
+        let rawWidth = max(minVisibleWidth, rawXEnd - rawXStart)
+        let hasLeadingSeam = sliceIndex > 0
+        let hasTrailingSeam = sliceIndex + 1 < sliceCount
+        let seamSides: CGFloat = (hasLeadingSeam ? 1 : 0) + (hasTrailingSeam ? 1 : 0)
+        guard seamSides > 0, seamGap > 0 else {
+            return ClipVisualFrame(x: rawXStart, width: rawWidth)
+        }
+        let desiredHalfGap = seamGap * 0.5
+        let maxInsetPerSide = max(0, (rawWidth - minVisibleWidth) / seamSides)
+        let inset = min(desiredHalfGap, maxInsetPerSide)
+        let leadingInset = hasLeadingSeam ? inset : 0
+        let trailingInset = hasTrailingSeam ? inset : 0
+        return ClipVisualFrame(
+            x: rawXStart + leadingInset,
+            width: max(minVisibleWidth, rawWidth - leadingInset - trailingInset)
+        )
+    }
+
+    /// Computes legal source-time trim bounds for `slices[index]` (sorting safely by start time)
+    /// so clips never overlap neighbors or extend past `[0, sourceDurationMs]`.
     public static func sliceTrimBounds(
         at index: Int,
         in slices: [KairoSlice],
         sourceDurationMs: Double
     ) -> ClosedRange<Double> {
-        let minStart = index > 0 ? slices[index - 1].end : 0.0
-        let maxEnd = index + 1 < slices.count ? slices[index + 1].start : max(sourceDurationMs, slices[index].end)
+        guard slices.indices.contains(index) else { return 0...max(0, sourceDurationMs) }
+        let targetID = slices[index].id
+        let ordered = slices.sorted {
+            if $0.start != $1.start { return $0.start < $1.start }
+            return $0.id < $1.id
+        }
+        guard let orderedIndex = ordered.firstIndex(where: { $0.id == targetID }) else {
+            return 0...max(0, sourceDurationMs)
+        }
+        let minStart = orderedIndex > 0 ? ordered[orderedIndex - 1].end : 0.0
+        let maxEnd = orderedIndex + 1 < ordered.count
+            ? ordered[orderedIndex + 1].start
+            : max(sourceDurationMs, ordered[orderedIndex].end)
         return minStart...max(minStart, maxEnd)
+    }
+
+    /// Computes legal non-overlapping playback bounds `[minPb, maxPb]` for a block on a
+    /// single-lane track (such as Zoom or Camera Layout), given all sibling blocks' playback ranges.
+    public static func singleLanePlaybackBounds(
+        forPlaybackRange target: (start: Double, end: Double),
+        otherRanges: [(start: Double, end: Double)],
+        durationMs: Double
+    ) -> ClosedRange<Double> {
+        let mid = (target.start + target.end) * 0.5
+        var lower = 0.0
+        var upper = max(0.0, durationMs)
+        for other in otherRanges {
+            let otherMid = (other.start + other.end) * 0.5
+            if otherMid <= mid {
+                lower = max(lower, min(other.end, target.start))
+            } else {
+                upper = min(upper, max(other.start, target.end))
+            }
+        }
+        return min(lower, upper)...max(lower, upper)
     }
 
     public enum TrimEdge: Sendable {
@@ -130,11 +252,11 @@ public struct TimelineCoordinateSpace: Equatable, Sendable {
     ) -> (start: Double, end: Double) {
         switch edge {
         case .left:
-            let maxStart = initialEnd - minLengthMs
+            let maxStart = max(bounds.lowerBound, initialEnd - minLengthMs)
             let nextStart = min(max(initialStart + deltaMs, bounds.lowerBound), maxStart)
             return (nextStart, initialEnd)
         case .right:
-            let minEnd = initialStart + minLengthMs
+            let minEnd = min(bounds.upperBound, initialStart + minLengthMs)
             let nextEnd = max(min(initialEnd + deltaMs, bounds.upperBound), minEnd)
             return (initialStart, nextEnd)
         }
@@ -153,25 +275,57 @@ public struct TimelineCoordinateSpace: Equatable, Sendable {
         return (nextStart, nextStart + length)
     }
 
-    /// Moves a range in visible playback coordinates by `deltaPlaybackMs` and maps back to
-    /// source time. Preserves exact playback width across cuts, trimmed clip boundaries, and
-    /// speed ramps so moving a block never scales, self-trims, or disappears into a cut.
+    /// Moves a range in visible playback coordinates by `deltaPlaybackMs` (with optional neighbor
+    /// clamping and magnetic snapping) and maps back to source time. Preserves exact playback width
+    /// across cuts, trimmed clip boundaries, and speed ramps so moving never scales or hides a block.
     public func movedSourceRange(
         initialPlaybackStart: Double,
         initialPlaybackEnd: Double,
-        deltaPlaybackMs: Double
-    ) -> (start: Double, end: Double) {
-        let pbLength = max(1.0, min(initialPlaybackEnd - initialPlaybackStart, durationMs))
-        let maxPbStart = max(0.0, durationMs - pbLength)
-        let nextPbStart = min(max(initialPlaybackStart + deltaPlaybackMs, 0.0), maxPbStart)
+        deltaPlaybackMs: Double,
+        playbackBounds: ClosedRange<Double>? = nil,
+        snapTargetsPb: [Double] = [],
+        snapEnabled: Bool = false
+    ) -> (start: Double, end: Double, snappedPlaybackMs: Double?) {
+        let bounds = playbackBounds ?? (0.0...durationMs)
+        let availableBoundsLength = max(1.0, bounds.upperBound - bounds.lowerBound)
+        let pbLength = max(1.0, min(initialPlaybackEnd - initialPlaybackStart, availableBoundsLength))
+        let maxPbStart = max(bounds.lowerBound, bounds.upperBound - pbLength)
+        var nextPbStart = min(max(initialPlaybackStart + deltaPlaybackMs, bounds.lowerBound), maxPbStart)
+        var snappedGuide: Double?
+
+        if snapEnabled, !snapTargetsPb.isEmpty {
+            let leadSnap = TimelineSnapEngine.snap(
+                candidateMs: nextPbStart,
+                targetsMs: snapTargetsPb,
+                in: self,
+                thresholdPx: LayoutTokens.Editor.timelineSnapThresholdPx
+            )
+            let tailSnap = TimelineSnapEngine.snap(
+                candidateMs: nextPbStart + pbLength,
+                targetsMs: snapTargetsPb,
+                in: self,
+                thresholdPx: LayoutTokens.Editor.timelineSnapThresholdPx
+            )
+            let leadDist = leadSnap.didSnap ? abs(leadSnap.valueMs - nextPbStart) : .infinity
+            let tailDist = tailSnap.didSnap ? abs(tailSnap.valueMs - (nextPbStart + pbLength)) : .infinity
+            if leadDist <= tailDist, leadSnap.didSnap {
+                nextPbStart = min(max(leadSnap.valueMs, bounds.lowerBound), maxPbStart)
+                snappedGuide = leadSnap.valueMs
+            } else if tailSnap.didSnap {
+                nextPbStart = min(max(tailSnap.valueMs - pbLength, bounds.lowerBound), maxPbStart)
+                snappedGuide = tailSnap.valueMs
+            }
+        }
+
         let nextPbEnd = nextPbStart + pbLength
         let nextSrcStart = sourceMs(forPlaybackMs: nextPbStart)
         let nextSrcEnd = max(nextSrcStart, sourceMs(forPlaybackMs: nextPbEnd))
-        return (nextSrcStart, nextSrcEnd)
+        return (nextSrcStart, nextSrcEnd, snappedGuide)
     }
 
     /// Trims one edge of a source range in visible playback coordinates so the dragged handle
-    /// tracks the pointer 1:1 across speed ramps and stays within visible kept clips.
+    /// tracks the pointer 1:1 across speed ramps, respects neighbor bounds, and enforces minimum
+    /// duration in BOTH visible playback time and source time (never collapsing to a sliver at cuts).
     public func trimmedSourceRange(
         initialSourceStart: Double,
         initialSourceEnd: Double,
@@ -179,24 +333,61 @@ public struct TimelineCoordinateSpace: Equatable, Sendable {
         initialPlaybackEnd: Double,
         edge: TrimEdge,
         deltaPlaybackMs: Double,
-        minSourceLengthMs: Double
-    ) -> (start: Double, end: Double) {
-        let minSrcBound = sourceMs(forPlaybackMs: 0.0)
-        let maxSrcBound = sourceMs(forPlaybackMs: durationMs)
+        minSourceLengthMs: Double,
+        minPlaybackLengthMs: Double? = nil,
+        playbackBounds: ClosedRange<Double>? = nil,
+        snapTargetsPb: [Double] = [],
+        snapEnabled: Bool = false
+    ) -> (start: Double, end: Double, snappedPlaybackMs: Double?) {
+        let bounds = playbackBounds ?? (0.0...durationMs)
+        let effectiveMinPb = min(
+            minPlaybackLengthMs ?? minSourceLengthMs,
+            max(1.0, initialPlaybackEnd - initialPlaybackStart)
+        )
+        let minSrcBound = sourceMs(forPlaybackMs: bounds.lowerBound)
+        let maxSrcBound = sourceMs(forPlaybackMs: bounds.upperBound)
+        var snappedGuide: Double?
 
         switch edge {
         case .left:
-            let candidatePbStart = min(max(initialPlaybackStart + deltaPlaybackMs, 0.0), initialPlaybackEnd)
+            let maxPbStart = max(bounds.lowerBound, initialPlaybackEnd - effectiveMinPb)
+            var candidatePbStart = min(max(initialPlaybackStart + deltaPlaybackMs, bounds.lowerBound), maxPbStart)
+            if snapEnabled, !snapTargetsPb.isEmpty {
+                let snapped = TimelineSnapEngine.snap(
+                    candidateMs: candidatePbStart,
+                    targetsMs: snapTargetsPb,
+                    in: self,
+                    thresholdPx: LayoutTokens.Editor.timelineSnapThresholdPx
+                )
+                if snapped.didSnap {
+                    candidatePbStart = min(max(snapped.valueMs, bounds.lowerBound), maxPbStart)
+                    snappedGuide = snapped.valueMs
+                }
+            }
             let candidateSrcStart = sourceMs(forPlaybackMs: candidatePbStart)
             let upper = max(minSrcBound, initialSourceEnd - minSourceLengthMs)
             let nextSrcStart = min(max(candidateSrcStart, minSrcBound), upper)
-            return (nextSrcStart, initialSourceEnd)
+            return (nextSrcStart, initialSourceEnd, snappedGuide)
+
         case .right:
-            let candidatePbEnd = max(min(initialPlaybackEnd + deltaPlaybackMs, durationMs), initialPlaybackStart)
+            let minPbEnd = min(bounds.upperBound, initialPlaybackStart + effectiveMinPb)
+            var candidatePbEnd = max(min(initialPlaybackEnd + deltaPlaybackMs, bounds.upperBound), minPbEnd)
+            if snapEnabled, !snapTargetsPb.isEmpty {
+                let snapped = TimelineSnapEngine.snap(
+                    candidateMs: candidatePbEnd,
+                    targetsMs: snapTargetsPb,
+                    in: self,
+                    thresholdPx: LayoutTokens.Editor.timelineSnapThresholdPx
+                )
+                if snapped.didSnap {
+                    candidatePbEnd = max(min(snapped.valueMs, bounds.upperBound), minPbEnd)
+                    snappedGuide = snapped.valueMs
+                }
+            }
             let candidateSrcEnd = sourceMs(forPlaybackMs: candidatePbEnd)
             let lower = min(maxSrcBound, initialSourceStart + minSourceLengthMs)
             let nextSrcEnd = max(min(candidateSrcEnd, maxSrcBound), lower)
-            return (initialSourceStart, nextSrcEnd)
+            return (initialSourceStart, nextSrcEnd, snappedGuide)
         }
     }
 }

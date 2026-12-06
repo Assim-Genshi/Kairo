@@ -194,14 +194,14 @@ final class EditorTimelineTests: XCTestCase {
         XCTAssertEqual(TimelineTrackStyle.voiceOver.rowHeight, LayoutTokens.Editor.timelineTrackHeight - 10)
         XCTAssertEqual(TimelineTrackStyle.layout.rowHeight, LayoutTokens.Editor.timelineTrackHeight - 10)
 
-        let expectedThreeTrackHeight =
+        let expectedHeight =
             LayoutTokens.Editor.timelineRulerHeight
             + LayoutTokens.Editor.timelineRulerBottomGap
             + LayoutTokens.Editor.timelineTrackHeight
-            + (LayoutTokens.Editor.timelineCompactTrackHeight * 2)
+            + (LayoutTokens.Editor.timelineCompactTrackHeight * 3)
+            + (SpacingTokens.xs * 2)
             + LayoutTokens.FloatingPanel.outerPadding
-            + (SpacingTokens.xxs * 2)
-        XCTAssertEqual(LayoutTokens.Editor.timelineDefaultHeight, expectedThreeTrackHeight)
+        XCTAssertEqual(LayoutTokens.Editor.timelineDefaultHeight, expectedHeight)
     }
 
     func testGhostPlacementCentersClampsShrinksAndHidesOverExistingBlocks() throws {
@@ -366,28 +366,158 @@ final class EditorTimelineTests: XCTestCase {
         XCTAssertEqual(pbTrimmed.end, 4_000, accuracy: 0.01)
 
         // 5) Voice-Over plays at 1x playback duration from its source anchor across cuts & 2x speed
-        let voAcrossCutSrcStart = space.movedVoiceOverSourceStart(
+        let voAcrossCut = space.movedVoiceOverSourceStart(
             initialPlaybackStart: 500,
             durationMs: 1_500,
             deltaPlaybackMs: 2_000
         )
         let voAcrossCutRange = try XCTUnwrap(
-            space.voiceOverPlaybackRange(sourceStart: voAcrossCutSrcStart, durationMs: 1_500)
+            space.voiceOverPlaybackRange(sourceStart: voAcrossCut.sourceStart, durationMs: 1_500)
         )
         XCTAssertEqual(voAcrossCutRange.start, 2_500, accuracy: 0.01)
         XCTAssertEqual(voAcrossCutRange.end, 4_000, accuracy: 0.01)
         XCTAssertEqual(voAcrossCutRange.end - voAcrossCutRange.start, 1_500, accuracy: 0.01)
 
-        let voClampedRightSrcStart = space.movedVoiceOverSourceStart(
+        let voClampedRight = space.movedVoiceOverSourceStart(
             initialPlaybackStart: 500,
             durationMs: 1_500,
             deltaPlaybackMs: 10_000
         )
         let voClampedRightRange = try XCTUnwrap(
-            space.voiceOverPlaybackRange(sourceStart: voClampedRightSrcStart, durationMs: 1_500)
+            space.voiceOverPlaybackRange(sourceStart: voClampedRight.sourceStart, durationMs: 1_500)
         )
         XCTAssertEqual(voClampedRightRange.start, 3_500, accuracy: 0.01)
         XCTAssertEqual(voClampedRightRange.end, 5_000, accuracy: 0.01)
         XCTAssertEqual(voClampedRightRange.end - voClampedRightRange.start, 1_500, accuracy: 0.01)
+    }
+
+    func testTimelineHeadroomExtendsByTwentyPercentAndFloorsAtMinimum() {
+        // Short 4s video floors at 10s minimum timeline duration.
+        XCTAssertEqual(
+            TimelineCoordinateSpace.defaultTimelineDurationMs(forPlaybackMs: 4_000),
+            LayoutTokens.Editor.timelineMinDurationMs,
+            accuracy: 0.01
+        )
+        // Longer 20s video gets +20% trailing headroom -> 24s.
+        let timelineMs = TimelineCoordinateSpace.defaultTimelineDurationMs(forPlaybackMs: 20_000)
+        XCTAssertEqual(timelineMs, 24_000, accuracy: 0.01)
+
+        let space = TimelineCoordinateSpace(
+            durationMs: 20_000,
+            timelineDurationMs: timelineMs,
+            contentWidth: 1_200,
+            links: []
+        )
+        XCTAssertEqual(space.playbackWidth, 1_000, accuracy: 0.01)
+        // Clicking inside trailing headroom clamps playback seek cleanly to video end.
+        XCTAssertEqual(space.playbackMs(forX: 1_150), 20_000, accuracy: 0.01)
+        // Ruler renders dimmed marks in the trailing headroom past durationMs.
+        let ruler = TimelineRulerView.layoutMarks(for: space)
+        XCTAssertTrue(ruler.dots.contains(where: \.isBeyondPlayback))
+        let wideSpace = TimelineCoordinateSpace(
+            durationMs: 25_000,
+            timelineDurationMs: TimelineCoordinateSpace.defaultTimelineDurationMs(forPlaybackMs: 25_000),
+            contentWidth: 1_200,
+            links: []
+        )
+        XCTAssertTrue(TimelineRulerView.layoutMarks(for: wideSpace).labels.contains(where: \.isBeyondPlayback))
+        // Ghost placement stays suppressed in trailing empty headroom past playbackWidth.
+        XCTAssertNil(
+            TimelineGhostPlacement.resolve(
+                hoverX: 1_100,
+                space: space,
+                sourceDurationMs: 20_000,
+                occupiedSourceRanges: [],
+                defaultDurationMs: TimelineGhostPlacement.defaultZoomDurationMs,
+                minLengthMs: KairoZoom.minLengthMs
+            )
+        )
+    }
+
+    func testTrimEnforcesPlaybackMinimumAcrossCutsAndClampsSingleLaneNeighbors() throws {
+        // Clip 1: src [0..3000] -> pb [0..3000], Cut: [3000..7000], Clip 2: src [7000..10000] -> pb [3000..6000]
+        let links = [
+            TimeMapLinkDto(pbStart: 0, pbEnd: 3_000, srcStart: 0, srcEnd: 3_000, speed: 1.0, sliceIndex: 0),
+            TimeMapLinkDto(pbStart: 3_000, pbEnd: 6_000, srcStart: 7_000, srcEnd: 10_000, speed: 1.0, sliceIndex: 1),
+        ]
+        let space = TimelineCoordinateSpace(durationMs: 6_000, contentWidth: 600, links: links)
+
+        // Block straddling the cut: src [2000..8500] -> pb [2000..4500] (2500ms visible playback).
+        // Aggressively drag left edge way right (+5000ms) -> must preserve >= 1000ms visible playback!
+        let trimmed = space.trimmedSourceRange(
+            initialSourceStart: 2_000,
+            initialSourceEnd: 8_500,
+            initialPlaybackStart: 2_000,
+            initialPlaybackEnd: 4_500,
+            edge: .left,
+            deltaPlaybackMs: 5_000,
+            minSourceLengthMs: KairoZoom.minLengthMs,
+            minPlaybackLengthMs: KairoZoom.minLengthMs
+        )
+        let pb = try XCTUnwrap(space.playbackRange(sourceStart: trimmed.start, sourceEnd: trimmed.end))
+        XCTAssertGreaterThanOrEqual(pb.end - pb.start, KairoZoom.minLengthMs - 0.1)
+
+        // Single-lane neighbor clamping prevents overlapping left [0..1500] and right [4800..6000] blocks.
+        let bounds = TimelineCoordinateSpace.singleLanePlaybackBounds(
+            forPlaybackRange: (2_000, 3_500),
+            otherRanges: [(0, 1_500), (4_800, 6_000)],
+            durationMs: 6_000
+        )
+        XCTAssertEqual(bounds, 1_500...4_800)
+
+        let movedRight = space.movedSourceRange(
+            initialPlaybackStart: 2_000,
+            initialPlaybackEnd: 3_500,
+            deltaPlaybackMs: 5_000,
+            playbackBounds: bounds
+        )
+        let movedPb = try XCTUnwrap(space.playbackRange(sourceStart: movedRight.start, sourceEnd: movedRight.end))
+        XCTAssertEqual(movedPb.start, 3_300, accuracy: 0.01)
+        XCTAssertEqual(movedPb.end, 4_800, accuracy: 0.01)
+    }
+
+    func testVisualClipSeamGapAndUnsortedSliceBounds() {
+        // Two 200pt clips meeting at x = 200 -> 24pt visual gap [188..212], outer edges flush.
+        let left = TimelineCoordinateSpace.videoClipVisualFrame(
+            sliceIndex: 0,
+            sliceCount: 2,
+            rawXStart: 0,
+            rawXEnd: 200,
+            seamGap: 24
+        )
+        let right = TimelineCoordinateSpace.videoClipVisualFrame(
+            sliceIndex: 1,
+            sliceCount: 2,
+            rawXStart: 200,
+            rawXEnd: 400,
+            seamGap: 24
+        )
+        XCTAssertEqual(left.x, 0, accuracy: 0.01)
+        XCTAssertEqual(left.width, 188, accuracy: 0.01)
+        XCTAssertEqual(right.x, 212, accuracy: 0.01)
+        XCTAssertEqual(right.width, 188, accuracy: 0.01)
+        XCTAssertEqual(right.x - (left.x + left.width), 24, accuracy: 0.01)
+
+        // Narrow interior clip never collapses below timelineBlockMinWidth.
+        let narrow = TimelineCoordinateSpace.videoClipVisualFrame(
+            sliceIndex: 1,
+            sliceCount: 3,
+            rawXStart: 100,
+            rawXEnd: 118,
+            seamGap: 24
+        )
+        XCTAssertGreaterThanOrEqual(narrow.width, LayoutTokens.Editor.timelineBlockMinWidth)
+
+        // Unsorted slices array still computes accurate neighbor bounds.
+        let unsortedSlices = [
+            KairoSlice(id: 2, start: 4_000, end: 7_000),
+            KairoSlice(id: 1, start: 500, end: 2_500),
+        ]
+        let boundsForSlice2 = TimelineCoordinateSpace.sliceTrimBounds(
+            at: 0,
+            in: unsortedSlices,
+            sourceDurationMs: 10_000
+        )
+        XCTAssertEqual(boundsForSlice2, 2_500...10_000)
     }
 }

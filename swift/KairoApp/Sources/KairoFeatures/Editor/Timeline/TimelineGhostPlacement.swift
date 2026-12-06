@@ -40,7 +40,7 @@ public struct TimelineGhostPlacement: Equatable, Sendable {
         minLengthMs: Double,
         lane: Int = 0
     ) -> TimelineGhostPlacement? {
-        guard hoverX.isFinite, hoverX >= 0, hoverX <= space.contentWidth else {
+        guard hoverX.isFinite, hoverX >= 0, hoverX <= space.playbackWidth else {
             return nil
         }
         guard sourceDurationMs >= minLengthMs else {

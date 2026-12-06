@@ -37,7 +37,7 @@ public enum RecordingToolbarCatalog {
             id: .toggleSystemAudio,
             title: "System Audio",
             subtitle: "Toggle system audio recording",
-            icon: .volume2,
+            icon: .volume,
             alternateIcon: .volumeX,
             action: .toggleSystemAudio
         ),

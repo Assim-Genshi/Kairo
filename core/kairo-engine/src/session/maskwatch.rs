@@ -1,6 +1,6 @@
-//! Background "data may be visible" checks for the editor: re-scan the
-//! recording under blur/pixelate masks after they change and keep the
-//! flagged ranges for the timeline.
+//! Background "data may be visible" checks for the editor: re-scan kept
+//! recording frames under blur/pixelate masks after masks or cuts change
+//! and keep the flagged ranges for the timeline.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,6 +16,8 @@ pub struct MaskWatch {
     cache: Arc<Mutex<exposure::Cache>>,
     /// Hiding masks as of the last request.
     masks: Vec<Mask>,
+    /// Active kept source spans (`TimeMap` links) as of the last request.
+    kept_spans: Vec<(f64, f64)>,
     /// When the next scan should start (edits settle first).
     due: Option<Instant>,
     latest: Arc<AtomicU64>,
@@ -30,6 +32,7 @@ impl MaskWatch {
             video,
             cache: Arc::default(),
             masks: vec![],
+            kept_spans: vec![],
             due: None,
             latest: Arc::new(AtomicU64::new(0)),
             running: None,
@@ -37,21 +40,28 @@ impl MaskWatch {
         }
     }
 
-    /// Call every tick with the project's masks. Returns true when `found`
-    /// changed (redraw).
-    pub fn update(&mut self, masks: &[Mask]) -> bool {
+    /// Call every tick with the project's masks and active kept source spans.
+    /// Returns true when `found` changed (redraw).
+    pub fn update(&mut self, masks: &[Mask], kept_spans: &[(f64, f64)]) -> bool {
         let hiding: Vec<Mask> = masks.iter().filter(|m| exposure::hides(m.kind)).copied().collect();
         let mut changed = false;
-        if hiding != self.masks {
-            // Keep results for masks whose area and range are unchanged.
+        if hiding != self.masks || kept_spans != self.kept_spans.as_slice() {
+            // Keep results only for masks whose area AND kept source intervals are unchanged.
             let same = |id: u64| {
                 let (a, b) = (self.masks.iter().find(|m| m.id == id), hiding.iter().find(|m| m.id == id));
-                matches!((a, b), (Some(a), Some(b)) if a.rect == b.rect && a.start == b.start && a.end == b.end)
+                matches!(
+                    (a, b),
+                    (Some(a), Some(b))
+                        if a.rect == b.rect
+                            && exposure::kept_mask_intervals(a, &self.kept_spans)
+                                == exposure::kept_mask_intervals(b, kept_spans)
+                )
             };
             let before = self.found.len();
             self.found.retain(|e| same(e.mask));
             changed = self.found.len() != before;
             self.masks = hiding;
+            self.kept_spans = kept_spans.to_vec();
             self.latest.fetch_add(1, Ordering::SeqCst);
             self.due = Some(Instant::now() + Duration::from_millis(400));
         }
@@ -65,11 +75,17 @@ impl MaskWatch {
         if self.running.is_none() && self.due.is_some_and(|t| Instant::now() >= t) {
             self.due = None;
             let generation = self.latest.load(Ordering::SeqCst);
-            let (video, masks, cache, latest) = (self.video.clone(), self.masks.clone(), self.cache.clone(), self.latest.clone());
+            let (video, masks, kept, cache, latest) = (
+                self.video.clone(),
+                self.masks.clone(),
+                self.kept_spans.clone(),
+                self.cache.clone(),
+                self.latest.clone(),
+            );
             let h = std::thread::spawn(move || {
                 let cancelled = || latest.load(Ordering::SeqCst) != generation;
                 let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
-                exposure::scan(&video, &masks, &mut cache, &cancelled).unwrap_or_default()
+                exposure::scan(&video, &masks, &kept, &mut cache, &cancelled).unwrap_or_default()
             });
             self.running = Some((generation, h));
         }

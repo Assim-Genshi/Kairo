@@ -3,8 +3,18 @@ import KairoDesignSystem
 
 /// Shared reusable timeline block used across Zooms, Masks, Voice-Overs, and Camera Layouts.
 /// Uses disjoint sibling hit zones (left trim handle | draggable body | right trim handle)
-/// so body moves can never trigger edge trims or conflict with tap-to-select.
+/// with adaptive handle sizing so blocks remain reliably trimmable even when zoomed out.
 public struct TimelineTrackBlockView: View {
+    public struct WarningSpan: Equatable, Sendable {
+        public let startFraction: CGFloat
+        public let endFraction: CGFloat
+
+        public init(startFraction: CGFloat, endFraction: CGFloat) {
+            self.startFraction = min(max(startFraction, 0), 1)
+            self.endFraction = min(max(endFraction, self.startFraction), 1)
+        }
+    }
+
     private enum DragMode {
         case move
         case trimLeft
@@ -22,6 +32,7 @@ public struct TimelineTrackBlockView: View {
     private let allowsMove: Bool
     private let allowsTrimLeft: Bool
     private let allowsTrimRight: Bool
+    private let warningSpans: [WarningSpan]
     private let onSelect: () -> Void
     private let onMoveBegan: (() -> Void)?
     private let onMoveChanged: ((CGFloat) -> Void)?
@@ -49,6 +60,7 @@ public struct TimelineTrackBlockView: View {
         allowsMove: Bool = false,
         allowsTrimLeft: Bool = true,
         allowsTrimRight: Bool = true,
+        warningSpans: [WarningSpan] = [],
         onSelect: @escaping () -> Void,
         onMoveBegan: (() -> Void)? = nil,
         onMoveChanged: ((CGFloat) -> Void)? = nil,
@@ -71,6 +83,7 @@ public struct TimelineTrackBlockView: View {
         self.allowsMove = allowsMove
         self.allowsTrimLeft = allowsTrimLeft
         self.allowsTrimRight = allowsTrimRight
+        self.warningSpans = warningSpans
         self.onSelect = onSelect
         self.onMoveBegan = onMoveBegan
         self.onMoveChanged = onMoveChanged
@@ -84,7 +97,7 @@ public struct TimelineTrackBlockView: View {
     }
 
     private var canShowTrimHandles: Bool {
-        width >= LayoutTokens.Editor.timelineHandleWidth * 3
+        width >= 16
     }
 
     private var showsHandles: Bool {
@@ -101,7 +114,10 @@ public struct TimelineTrackBlockView: View {
         let cornerRadius = LayoutTokens.Editor.timelineBlockCornerRadius
         let enableLeftTrim = allowsTrimLeft && onTrimLeftChanged != nil && canShowTrimHandles
         let enableRightTrim = allowsTrimRight && onTrimRightChanged != nil && canShowTrimHandles
-        let handleWidth = LayoutTokens.Editor.timelineHandleWidth
+        let handleWidth = min(
+            LayoutTokens.Editor.timelineHandleWidth,
+            max(LayoutTokens.Editor.timelineMinHandleWidth, width * 0.26)
+        )
 
         ZStack {
             // Solid accent background + anti-blink white hover lift (scoped animation so geometry never lags)
@@ -131,8 +147,33 @@ public struct TimelineTrackBlockView: View {
                     }
 
                     Spacer(minLength: 0)
+
+                    if !warningSpans.isEmpty, width >= 44 {
+                        KairoIconView(.triangleAlert, size: LayoutTokens.Controls.compactIconSize - SpacingTokens.xs - 2)
+                            .foregroundStyle(Color.white)
+                            .padding(SpacingTokens.xxs)
+                            .background(ColorTokens.trackWarning)
+                            .clipShape(Circle())
+                    }
                 }
                 .padding(.horizontal, SpacingTokens.sm)
+                .allowsHitTesting(false)
+            }
+
+            // Inline exposure warning bars along the bottom edge of the affected block
+            if !warningSpans.isEmpty {
+                ZStack(alignment: .bottomLeading) {
+                    Color.clear
+                    ForEach(Array(warningSpans.enumerated()), id: \.offset) { _, span in
+                        let spanX = span.startFraction * width
+                        let spanW = max(6, (span.endFraction - span.startFraction) * width)
+                        Capsule(style: .continuous)
+                            .fill(ColorTokens.trackWarning)
+                            .frame(width: min(width - spanX, spanW), height: LayoutTokens.Editor.timelineWarningBarHeight)
+                            .offset(x: spanX)
+                    }
+                }
+                .padding(.bottom, SpacingTokens.xxs)
                 .allowsHitTesting(false)
             }
 

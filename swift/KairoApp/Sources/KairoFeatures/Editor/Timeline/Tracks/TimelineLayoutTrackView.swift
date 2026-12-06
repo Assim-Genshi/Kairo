@@ -1,11 +1,14 @@
+import AppKit
 import SwiftUI
 import KairoDesignSystem
 import KairoKit
 
-/// Camera layout override track (Both / Screen Only / Camera Only), visible when the recording has a camera track.
+/// Camera layout override track (Both / Screen Only / Camera Only) supporting non-overlapping
+/// single-lane body dragging, edge resizing, and magnetic snapping.
 public struct TimelineLayoutTrackView: View {
     private let model: EditorModel
     private let space: TimelineCoordinateSpace
+    private let onSnapGuideChanged: (CGFloat?) -> Void
 
     @State private var dragSnapshot: RangeSnapshot?
 
@@ -15,11 +18,18 @@ public struct TimelineLayoutTrackView: View {
         let initialSourceEnd: Double
         let initialPlaybackStart: Double
         let initialPlaybackEnd: Double
+        let playbackBounds: ClosedRange<Double>
+        let snapTargetsPb: [Double]
     }
 
-    public init(model: EditorModel, space: TimelineCoordinateSpace) {
+    public init(
+        model: EditorModel,
+        space: TimelineCoordinateSpace,
+        onSnapGuideChanged: @escaping (CGFloat?) -> Void = { _ in }
+    ) {
         self.model = model
         self.space = space
+        self.onSnapGuideChanged = onSnapGuideChanged
     }
 
     public var body: some View {
@@ -30,8 +40,7 @@ public struct TimelineLayoutTrackView: View {
             Color.clear
 
             TimelineTrackLaneBackgroundView(
-                trackAccent: TimelineTrackStyle.layout.accentColor,
-                width: space.contentWidth,
+                width: space.playbackWidth,
                 height: blockHeight
             )
 
@@ -62,7 +71,7 @@ public struct TimelineLayoutTrackView: View {
                             moveLayout(id: layout.id, translationX: dx)
                         },
                         onMoveEnded: {
-                            dragSnapshot = nil
+                            finishDrag()
                         },
                         onTrimLeftBegan: {
                             beginDrag(for: layout.id)
@@ -71,7 +80,7 @@ public struct TimelineLayoutTrackView: View {
                             trimLayout(id: layout.id, edge: .left, translationX: dx)
                         },
                         onTrimLeftEnded: {
-                            dragSnapshot = nil
+                            finishDrag()
                         },
                         onTrimRightBegan: {
                             beginDrag(for: layout.id)
@@ -80,7 +89,7 @@ public struct TimelineLayoutTrackView: View {
                             trimLayout(id: layout.id, edge: .right, translationX: dx)
                         },
                         onTrimRightEnded: {
-                            dragSnapshot = nil
+                            finishDrag()
                         }
                     )
                     .offset(x: xStart)
@@ -97,12 +106,32 @@ public struct TimelineLayoutTrackView: View {
             dragSnapshot = nil
             return
         }
+
+        let siblingRanges = model.project.timeline.layouts
+            .filter { $0.id != id }
+            .compactMap { space.playbackRange(sourceStart: $0.start, sourceEnd: $0.end) }
+
+        let bounds = TimelineCoordinateSpace.singleLanePlaybackBounds(
+            forPlaybackRange: pb,
+            otherRanges: siblingRanges,
+            durationMs: space.durationMs
+        )
+
+        var snapTargets: [Double] = [0.0, space.durationMs, model.playheadMs]
+        snapTargets.append(contentsOf: space.links.dropFirst().map(\.pbStart))
+        for sibling in siblingRanges {
+            snapTargets.append(sibling.start)
+            snapTargets.append(sibling.end)
+        }
+
         dragSnapshot = RangeSnapshot(
             id: id,
             initialSourceStart: item.start,
             initialSourceEnd: item.end,
             initialPlaybackStart: pb.start,
-            initialPlaybackEnd: pb.end
+            initialPlaybackEnd: pb.end,
+            playbackBounds: bounds,
+            snapTargetsPb: snapTargets
         )
     }
 
@@ -117,11 +146,16 @@ public struct TimelineLayoutTrackView: View {
     private func moveLayout(id: UInt64, translationX: CGFloat) {
         guard let snap = currentSnapshot(for: id) else { return }
         let deltaPbMs = space.playbackMs(forDeltaX: translationX)
+        let snapEnabled = !NSEvent.modifierFlags.contains(.option)
         let moved = space.movedSourceRange(
             initialPlaybackStart: snap.initialPlaybackStart,
             initialPlaybackEnd: snap.initialPlaybackEnd,
-            deltaPlaybackMs: deltaPbMs
+            deltaPlaybackMs: deltaPbMs,
+            playbackBounds: snap.playbackBounds,
+            snapTargetsPb: snap.snapTargetsPb,
+            snapEnabled: snapEnabled
         )
+        onSnapGuideChanged(moved.snappedPlaybackMs.map(space.x(forPlaybackMs:)))
         model.mutateProject(coalesce: true, rebuildAudio: false) { draft in
             guard let idx = draft.timeline.layouts.firstIndex(where: { $0.id == id }) else { return }
             draft.timeline.layouts[idx].start = moved.start
@@ -132,6 +166,7 @@ public struct TimelineLayoutTrackView: View {
     private func trimLayout(id: UInt64, edge: TimelineCoordinateSpace.TrimEdge, translationX: CGFloat) {
         guard let snap = currentSnapshot(for: id) else { return }
         let deltaPbMs = space.playbackMs(forDeltaX: translationX)
+        let snapEnabled = !NSEvent.modifierFlags.contains(.option)
         let trimmed = space.trimmedSourceRange(
             initialSourceStart: snap.initialSourceStart,
             initialSourceEnd: snap.initialSourceEnd,
@@ -139,12 +174,22 @@ public struct TimelineLayoutTrackView: View {
             initialPlaybackEnd: snap.initialPlaybackEnd,
             edge: edge,
             deltaPlaybackMs: deltaPbMs,
-            minSourceLengthMs: 400.0
+            minSourceLengthMs: LayoutTokens.Editor.timelineMinLayoutLengthMs,
+            minPlaybackLengthMs: LayoutTokens.Editor.timelineMinLayoutLengthMs,
+            playbackBounds: snap.playbackBounds,
+            snapTargetsPb: snap.snapTargetsPb,
+            snapEnabled: snapEnabled
         )
+        onSnapGuideChanged(trimmed.snappedPlaybackMs.map(space.x(forPlaybackMs:)))
         model.mutateProject(coalesce: true, rebuildAudio: false) { draft in
             guard let idx = draft.timeline.layouts.firstIndex(where: { $0.id == id }) else { return }
             draft.timeline.layouts[idx].start = trimmed.start
             draft.timeline.layouts[idx].end = trimmed.end
         }
+    }
+
+    private func finishDrag() {
+        dragSnapshot = nil
+        onSnapGuideChanged(nil)
     }
 }

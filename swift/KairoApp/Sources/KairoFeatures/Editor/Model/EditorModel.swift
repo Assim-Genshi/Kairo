@@ -43,6 +43,7 @@ public final class EditorModel {
 
     public private(set) var statusMessage: String?
     public private(set) var exposures: [ExposureDto] = []
+    public private(set) var dismissedExposureKeys: Set<String> = []
     public private(set) var isMaskScanning: Bool = false
     public private(set) var isTranscribing: Bool = false
     public private(set) var transcribePhase: UInt32 = 0
@@ -389,6 +390,22 @@ public final class EditorModel {
         if case .voiceOver(let current) = selection, current == id {
             selection = .none
         }
+    }
+
+    public static func exposureDismissKey(_ exposure: ExposureDto) -> String {
+        "\(exposure.maskId):\(Int(exposure.startSourceMs.rounded())):\(Int(exposure.endSourceMs.rounded()))"
+    }
+
+    public var visibleExposures: [ExposureDto] {
+        exposures.filter { !dismissedExposureKeys.contains(Self.exposureDismissKey($0)) }
+    }
+
+    public func activeExposures(forMaskID maskID: UInt64) -> [ExposureDto] {
+        visibleExposures.filter { $0.maskId == maskID }
+    }
+
+    public func dismissExposure(_ exposure: ExposureDto) {
+        dismissedExposureKeys.insert(Self.exposureDismissKey(exposure))
     }
 
     public func cutExposure(_ exposure: ExposureDto) {

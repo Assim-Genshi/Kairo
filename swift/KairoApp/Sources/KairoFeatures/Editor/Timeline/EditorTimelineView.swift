@@ -1,21 +1,26 @@
 import SwiftUI
 import KairoDesignSystem
 
-private struct TimelineHorizontalOffsetPreferenceKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
+private struct TimelineScrollOffsetPreferenceKey: PreferenceKey {
+    static let defaultValue: CGPoint = .zero
 
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    static func reduce(value: inout CGPoint, nextValue: () -> CGPoint) {
         value = nextValue()
     }
 }
 
-/// Bottom row of the Editor workspace: vertical editing tools column pinned at the top-left,
-/// alongside a pinned non-scrolling floating pill ruler on top, vertically & horizontally
-/// scrollable track lanes, and a synced full-height playhead.
+/// Bottom row of the Editor workspace: a single floating island (matching `EditorSidebarView`)
+/// combining the left editing tools rail, a transparent pinned time ruler with +20% trailing
+/// headroom, vertically & horizontally scrollable track lanes with soft scroll-edge fades,
+/// magnetic snap guides, frozen trim scaling, and a synced playhead.
 public struct EditorTimelineView: View {
     private let model: EditorModel
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var horizontalScrollOffset: CGFloat = 0
+    @State private var verticalScrollOffset: CGFloat = 0
+    @State private var frozenTimelineDurationMs: Double?
+    @State private var activeSnapGuideX: CGFloat?
 
     public init(model: EditorModel) {
         self.model = model
@@ -23,49 +28,77 @@ public struct EditorTimelineView: View {
 
     public var body: some View {
         let maskTrackHeight = TimelineMaskTrackView.totalHeight(for: model.project.timeline.masks)
-        let showsExposures = !model.exposures.isEmpty
         let showsVoiceOver = !model.project.timeline.voiceovers.isEmpty || model.isRecordingVoiceOver
         let showsLayout = model.recording.hasCamera
-
-        let rulerTopInset = SpacingTokens.xxs
-        let exposureHeight = LayoutTokens.Editor.timelineExposureStripHeight
 
         let tracksContentHeight =
             TimelineTrackStyle.clips.rowHeight
             + TimelineTrackStyle.zoom.rowHeight
             + maskTrackHeight
-            + (showsExposures ? exposureHeight : 0)
             + (showsVoiceOver ? TimelineTrackStyle.voiceOver.rowHeight : 0)
             + (showsLayout ? TimelineTrackStyle.layout.rowHeight : 0)
 
         let outerPadding = LayoutTokens.FloatingPanel.outerPadding
-        let headerGap = SpacingTokens.xs
+        let islandPadding = LayoutTokens.Editor.timelineIslandPadding
+        let verticalInset = SpacingTokens.xs
+        let fadeWidth = LayoutTokens.Editor.timelineEdgeFadeWidth
+        let liveTimelineDurationMs = TimelineCoordinateSpace.defaultTimelineDurationMs(
+            forPlaybackMs: model.durationMs
+        )
+        let effectiveTimelineDurationMs = frozenTimelineDurationMs ?? liveTimelineDurationMs
 
         GeometryReader { proxy in
+            let islandWidth = max(320, proxy.size.width - (outerPadding * 2))
+            let islandHeight = max(0, proxy.size.height - outerPadding)
             let viewportWidth = max(
                 240,
-                proxy.size.width
+                islandWidth
                     - LayoutTokens.Editor.timelineToolsWidth
-                    - headerGap
-                    - (outerPadding * 2)
+                    - BorderTokens.hairlineBorder
+                    - (islandPadding * 2)
             )
             let contentWidth = max(viewportWidth, viewportWidth * CGFloat(model.timelineZoom))
             let maxScrollOffset = max(0, contentWidth - viewportWidth)
             let effectiveScrollOffset = min(max(0, horizontalScrollOffset), maxScrollOffset)
+
+            let tracksViewportHeight = max(
+                1,
+                islandHeight
+                    - verticalInset
+                    - LayoutTokens.Editor.timelineRulerHeight
+                    - LayoutTokens.Editor.timelineRulerBottomGap
+                    - verticalInset
+            )
+            let maxVerticalScrollOffset = max(0, tracksContentHeight - tracksViewportHeight)
+            let effectiveVerticalScrollOffset = min(max(0, verticalScrollOffset), maxVerticalScrollOffset)
+
+            let leadingFadeIntensity = fadeWidth > 0 ? min(1, effectiveScrollOffset / fadeWidth) : 0
+            let trailingFadeIntensity = fadeWidth > 0
+                ? min(1, max(0, maxScrollOffset - effectiveScrollOffset) / fadeWidth)
+                : 0
+            let topFadeIntensity = fadeWidth > 0 ? min(1, effectiveVerticalScrollOffset / fadeWidth) : 0
+            let bottomFadeIntensity = fadeWidth > 0
+                ? min(1, max(0, maxVerticalScrollOffset - effectiveVerticalScrollOffset) / fadeWidth)
+                : 0
+
             let space = TimelineCoordinateSpace(
                 durationMs: model.durationMs,
+                timelineDurationMs: effectiveTimelineDurationMs,
                 contentWidth: contentWidth,
                 links: model.timeMapLinks
             )
-            let visibleTimelineHeight = max(0, proxy.size.height - outerPadding - rulerTopInset)
+            let visiblePlayheadHeight = max(0, islandHeight - (verticalInset * 2))
 
-            ZStack(alignment: .topLeading) {
-                HStack(alignment: .top, spacing: headerGap) {
-                    TimelineToolsView(model: model)
-                        .padding(.top, rulerTopInset)
+            HStack(spacing: 0) {
+                TimelineToolsView(model: model)
 
+                Rectangle()
+                    .fill(ColorTokens.borderPrimary)
+                    .frame(width: BorderTokens.hairlineBorder)
+
+                ZStack(alignment: .topLeading) {
                     VStack(spacing: 0) {
-                        // Fixed top ruler row (never scrolls vertically; pill stays fixed width on zoom)
+                        // Pinned transparent ruler synced to horizontal track scrolling
                         TimelineRulerView(
                             space: space,
                             viewportWidth: viewportWidth,
@@ -73,27 +106,80 @@ public struct EditorTimelineView: View {
                         ) { targetMs in
                             model.seek(toPlaybackMs: targetMs)
                         }
-                        .padding(.top, rulerTopInset)
+                        .overlay(alignment: .leading) {
+                            KairoScrollEdgeFadeView(
+                                edge: .leading,
+                                intensity: leadingFadeIntensity
+                            )
+                        }
+                        .overlay(alignment: .trailing) {
+                            KairoScrollEdgeFadeView(
+                                edge: .trailing,
+                                intensity: trailingFadeIntensity
+                            )
+                        }
+                        .padding(.horizontal, islandPadding)
+                        .padding(.top, verticalInset)
                         .padding(.bottom, LayoutTokens.Editor.timelineRulerBottomGap)
 
-                        // Vertically & horizontally scrollable tracks beneath the fixed ruler
+                        // Vertically & horizontally scrollable tracks with soft edge fades
                         ScrollView(.vertical) {
                             ScrollView(.horizontal) {
-                                VStack(spacing: 0) {
-                                    TimelineClipsTrackView(model: model, space: space)
-                                    TimelineZoomTrackView(model: model, space: space)
-                                    TimelineMaskTrackView(model: model, space: space)
+                                ZStack(alignment: .topLeading) {
+                                    VStack(spacing: 0) {
+                                        TimelineClipsTrackView(
+                                            model: model,
+                                            space: space,
+                                            onTrimActiveChanged: { isTrimming in
+                                                handleClipTrimActiveChanged(
+                                                    isTrimming: isTrimming,
+                                                    currentDurationMs: liveTimelineDurationMs
+                                                )
+                                            },
+                                            onSnapGuideChanged: { activeSnapGuideX = $0 }
+                                        )
+                                        TimelineZoomTrackView(
+                                            model: model,
+                                            space: space,
+                                            onSnapGuideChanged: { activeSnapGuideX = $0 }
+                                        )
+                                        TimelineMaskTrackView(
+                                            model: model,
+                                            space: space,
+                                            onSnapGuideChanged: { activeSnapGuideX = $0 }
+                                        )
 
-                                    if showsExposures {
-                                        TimelineExposureStripView(model: model, space: space)
+                                        if showsVoiceOver {
+                                            TimelineVoiceOverTrackView(
+                                                model: model,
+                                                space: space,
+                                                onSnapGuideChanged: { activeSnapGuideX = $0 }
+                                            )
+                                        }
+
+                                        if showsLayout {
+                                            TimelineLayoutTrackView(
+                                                model: model,
+                                                space: space,
+                                                onSnapGuideChanged: { activeSnapGuideX = $0 }
+                                            )
+                                        }
                                     }
 
-                                    if showsVoiceOver {
-                                        TimelineVoiceOverTrackView(model: model, space: space)
-                                    }
+                                    // Subtle vertical hairline marking the end of the active video before +20% headroom
+                                    Rectangle()
+                                        .fill(ColorTokens.borderPrimary)
+                                        .frame(width: BorderTokens.hairlineBorder, height: tracksContentHeight)
+                                        .offset(x: space.playbackWidth)
+                                        .allowsHitTesting(false)
 
-                                    if showsLayout {
-                                        TimelineLayoutTrackView(model: model, space: space)
+                                    // Active magnetic snap guide while moving or trimming
+                                    if let activeSnapGuideX {
+                                        Rectangle()
+                                            .fill(ColorTokens.accentPrimary.opacity(0.65))
+                                            .frame(width: 1, height: tracksContentHeight)
+                                            .offset(x: activeSnapGuideX)
+                                            .allowsHitTesting(false)
                                     }
                                 }
                                 .coordinateSpace(name: "timelineContent")
@@ -104,46 +190,93 @@ public struct EditorTimelineView: View {
                                 )
                                 .background {
                                     GeometryReader { contentGeo in
+                                        let hOffset = max(0, -contentGeo.frame(in: .named("timelineHScroll")).minX)
+                                        let vOffset = max(0, -contentGeo.frame(in: .named("timelineVScroll")).minY)
                                         Color.clear.preference(
-                                            key: TimelineHorizontalOffsetPreferenceKey.self,
-                                            value: max(0, -contentGeo.frame(in: .named("timelineHScroll")).minX)
+                                            key: TimelineScrollOffsetPreferenceKey.self,
+                                            value: CGPoint(x: hOffset, y: vOffset)
                                         )
                                     }
                                 }
                             }
                             .coordinateSpace(name: "timelineHScroll")
-                            .onPreferenceChange(TimelineHorizontalOffsetPreferenceKey.self) { offset in
-                                if abs(horizontalScrollOffset - offset) >= 0.25 {
-                                    horizontalScrollOffset = offset
-                                }
+                        }
+                        .coordinateSpace(name: "timelineVScroll")
+                        .onPreferenceChange(TimelineScrollOffsetPreferenceKey.self) { offset in
+                            if abs(horizontalScrollOffset - offset.x) >= 0.25 {
+                                horizontalScrollOffset = offset.x
                             }
-                            .padding(.bottom, rulerTopInset)
+                            if abs(verticalScrollOffset - offset.y) >= 0.25 {
+                                verticalScrollOffset = offset.y
+                            }
+                        }
+                        .frame(width: viewportWidth)
+                        .overlay(alignment: .leading) {
+                            KairoScrollEdgeFadeView(
+                                edge: .leading,
+                                intensity: leadingFadeIntensity
+                            )
+                        }
+                        .overlay(alignment: .trailing) {
+                            KairoScrollEdgeFadeView(
+                                edge: .trailing,
+                                intensity: trailingFadeIntensity
+                            )
+                        }
+                        .overlay(alignment: .top) {
+                            KairoScrollEdgeFadeView(
+                                edge: .top,
+                                intensity: topFadeIntensity
+                            )
+                        }
+                        .overlay(alignment: .bottom) {
+                            KairoScrollEdgeFadeView(
+                                edge: .bottom,
+                                intensity: bottomFadeIntensity
+                            )
+                        }
+                        .padding(.horizontal, islandPadding)
+                        .padding(.bottom, verticalInset)
+                    }
+
+                    // Full-height playhead synced to the transparent ruler and scrolled tracks
+                    ZStack(alignment: .topLeading) {
+                        TimelinePlayheadView(
+                            space: space,
+                            playheadMs: model.playheadMs,
+                            totalHeight: visiblePlayheadHeight,
+                            viewportWidth: viewportWidth,
+                            scrollOffsetX: effectiveScrollOffset
+                        ) { targetMs in
+                            model.seek(toPlaybackMs: targetMs)
                         }
                     }
+                    .frame(width: viewportWidth, height: visiblePlayheadHeight, alignment: .topLeading)
+                    .coordinateSpace(name: "timelineViewport")
+                    .padding(.horizontal, islandPadding)
+                    .padding(.top, verticalInset)
                 }
-                .padding(.horizontal, outerPadding)
-                .padding(.bottom, outerPadding)
-
-                // Full-height playhead synced to the fixed ruler pill and scrolled tracks
-                ZStack(alignment: .topLeading) {
-                    TimelinePlayheadView(
-                        space: space,
-                        playheadMs: model.playheadMs,
-                        totalHeight: visibleTimelineHeight,
-                        viewportWidth: viewportWidth,
-                        scrollOffsetX: effectiveScrollOffset
-                    ) { targetMs in
-                        model.seek(toPlaybackMs: targetMs)
-                    }
-                }
-                .frame(width: viewportWidth, height: visibleTimelineHeight, alignment: .topLeading)
-                .coordinateSpace(name: "timelineViewport")
-                .offset(
-                    x: outerPadding + LayoutTokens.Editor.timelineToolsWidth + headerGap,
-                    y: rulerTopInset
-                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(width: islandWidth, height: islandHeight)
+            .kairoFloatingPanel()
+            .padding(.horizontal, outerPadding)
+            .padding(.bottom, outerPadding)
         }
         .frame(minHeight: LayoutTokens.Editor.timelineMinHeight)
+    }
+
+    private func handleClipTrimActiveChanged(isTrimming: Bool, currentDurationMs: Double) {
+        if isTrimming {
+            if frozenTimelineDurationMs == nil {
+                frozenTimelineDurationMs = currentDurationMs
+            }
+        } else if reduceMotion {
+            frozenTimelineDurationMs = nil
+        } else {
+            withAnimation(AnimationTokens.fastAnimation) {
+                frozenTimelineDurationMs = nil
+            }
+        }
     }
 }

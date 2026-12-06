@@ -1,9 +1,9 @@
 //! "Data may be visible": a blur or pixelate mask hides whatever was under
 //! it when it started. If that content moves (a page scrolls, a list
 //! re-sorts) the private part can slide out from under the mask. This
-//! samples the recording under each hiding mask every 100 ms and reports
-//! the ranges where it no longer looks like the first frame, so the editor
-//! can warn and offer to cut those parts.
+//! samples the kept video frames under each hiding mask every 100 ms and
+//! reports sustained ranges (>= 200 ms) where it no longer looks like the
+//! first kept frame, so the editor can warn and offer to cut those parts.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -22,6 +22,8 @@ pub const MIN_SIMILARITY: f64 = 0.88;
 pub const MIN_HISTOGRAM: f64 = 0.85;
 /// Changed samples closer than this form one range.
 pub const MERGE_GAP_MS: f64 = 200.0;
+/// Minimum consecutive changed samples before flagging an exposure (filters 1-frame flicker/cursor noise).
+pub const MIN_CONSECUTIVE_SAMPLES: usize = 2;
 /// Extra time cut on each side of a flagged range.
 pub const CUT_PAD_MS: f64 = 100.0;
 
@@ -40,6 +42,26 @@ pub struct Exposure {
 /// Masks that hide content (a highlight shows it).
 pub fn hides(kind: MaskKind) -> bool {
     matches!(kind, MaskKind::Blur | MaskKind::Pixelate)
+}
+
+/// Intersects a mask's `[start, end]` range with the edit's kept source spans
+/// so already-cut ranges are never scanned or used as the reference frame.
+pub fn kept_mask_intervals(mask: &Mask, kept_spans: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    if mask.end <= mask.start {
+        return vec![];
+    }
+    if kept_spans.is_empty() {
+        return vec![(mask.start, mask.end)];
+    }
+    let mut intervals = Vec::new();
+    for &(s, e) in kept_spans {
+        let lo = mask.start.max(s);
+        let hi = mask.end.min(e);
+        if hi - lo >= SAMPLE_MS {
+            intervals.push((lo, hi));
+        }
+    }
+    intervals
 }
 
 /// The masked region scaled to SIDE×SIDE brightness values.
@@ -150,32 +172,83 @@ pub fn group(flagged: &[f64], end: f64) -> Vec<(f64, f64)> {
     out
 }
 
-/// What a scan depends on: the mask's area and time range.
-type Key = [u64; 6];
-
-fn key(m: &Mask) -> Key {
-    [m.rect.x, m.rect.y, m.rect.w, m.rect.h, m.start, m.end].map(f64::to_bits)
+/// Merge flagged sample times into sustained ranges, discarding isolated transient flickers
+/// with fewer than `MIN_CONSECUTIVE_SAMPLES` changed samples.
+pub fn group_sustained(flagged: &[f64], end: f64) -> Vec<(f64, f64)> {
+    let mut runs: Vec<(f64, f64, usize)> = vec![];
+    let mut last = f64::NEG_INFINITY;
+    for &t in flagged {
+        let stop = (t + SAMPLE_MS).min(end);
+        match runs.last_mut() {
+            Some(r) if t - last <= MERGE_GAP_MS => {
+                r.1 = stop;
+                r.2 += 1;
+            }
+            _ => runs.push((t, stop, 1)),
+        }
+        last = t;
+    }
+    runs.into_iter()
+        .filter(|&(_, _, count)| count >= MIN_CONSECUTIVE_SAMPLES)
+        .map(|(start, stop, _)| (start, stop))
+        .collect()
 }
 
-/// Previous results by mask area and time range.
-pub type Cache = HashMap<Key, Vec<(f64, f64)>>;
+/// What a scan depends on: the mask's area and its active kept source intervals.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ScanKey {
+    rect: [u64; 4],
+    intervals: Vec<(u64, u64)>,
+}
 
-/// Scan every hiding mask, reusing `cache` for unchanged ones. All masks
-/// share one forward decoding pass. `cancelled` is polled between samples.
-pub fn scan(video: &Path, masks: &[Mask], cache: &mut Cache, cancelled: &dyn Fn() -> bool) -> Result<Vec<Exposure>> {
-    let hiding: Vec<&Mask> = masks.iter().filter(|m| hides(m.kind)).collect();
-    let todo: Vec<&Mask> = hiding.iter().copied().filter(|m| !cache.contains_key(&key(m))).collect();
+fn scan_key(m: &Mask, kept_spans: &[(f64, f64)]) -> ScanKey {
+    let intervals = kept_mask_intervals(m, kept_spans)
+        .into_iter()
+        .map(|(s, e)| (s.to_bits(), e.to_bits()))
+        .collect();
+    ScanKey {
+        rect: [m.rect.x, m.rect.y, m.rect.w, m.rect.h].map(f64::to_bits),
+        intervals,
+    }
+}
+
+/// Previous results by mask area and kept intervals.
+pub type Cache = HashMap<ScanKey, Vec<(f64, f64)>>;
+
+/// Scan every hiding mask across `kept_spans`, reusing `cache` for unchanged ones.
+/// All masks share one forward decoding pass. `cancelled` is polled between samples.
+pub fn scan(
+    video: &Path,
+    masks: &[Mask],
+    kept_spans: &[(f64, f64)],
+    cache: &mut Cache,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<Exposure>> {
+    let hiding: Vec<(&Mask, ScanKey, Vec<(f64, f64)>)> = masks
+        .iter()
+        .filter(|m| hides(m.kind))
+        .map(|m| (m, scan_key(m, kept_spans), kept_mask_intervals(m, kept_spans)))
+        .collect();
+    let todo: Vec<(&Mask, &ScanKey, &[(f64, f64)])> = hiding
+        .iter()
+        .filter(|(_, k, _)| !cache.contains_key(k))
+        .map(|(m, k, iv)| (*m, k, iv.as_slice()))
+        .collect();
+
     if !todo.is_empty() {
-        // (time, mask index); a mask's reference (its start) sorts first.
+        // (time, todo index); each mask's first kept sample sorts first as its reference.
         let mut samples = vec![];
-        for (i, m) in todo.iter().enumerate() {
-            if m.end - m.start < 2.0 * SAMPLE_MS {
+        for (i, (_, _, intervals)) in todo.iter().enumerate() {
+            let total_kept: f64 = intervals.iter().map(|&(s, e)| e - s).sum();
+            if total_kept < 2.0 * SAMPLE_MS {
                 continue;
             }
-            let mut t = m.start;
-            while t < m.end {
-                samples.push((t, i));
-                t += SAMPLE_MS;
+            for &(s, e) in *intervals {
+                let mut t = s;
+                while t < e {
+                    samples.push((t, i));
+                    t += SAMPLE_MS;
+                }
             }
         }
         samples.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -186,7 +259,7 @@ pub fn scan(video: &Path, masks: &[Mask], cache: &mut Cache, cancelled: &dyn Fn(
             if cancelled() {
                 return Ok(vec![]);
             }
-            let rect = todo[i].rect;
+            let rect = todo[i].0.rect;
             let patch = objc2::rc::autoreleasepool(|_| {
                 src.frame_at(t).and_then(|f| f.with_bgra(|v| Patch::from_bgra(v.bgra, v.width, v.height, v.stride, rect)))
             });
@@ -197,12 +270,20 @@ pub fn scan(video: &Path, masks: &[Mask], cache: &mut Cache, cancelled: &dyn Fn(
                 Some(_) => {}
             }
         }
-        for (i, m) in todo.iter().enumerate() {
-            cache.insert(key(m), group(&flagged[i], m.end));
+        for (i, (m, k, _)) in todo.iter().enumerate() {
+            cache.insert((*k).clone(), group_sustained(&flagged[i], m.end));
         }
     }
-    let mut out: Vec<Exposure> =
-        hiding.iter().flat_map(|m| cache[&key(m)].iter().map(|&(start, end)| Exposure { mask: m.id, start, end })).collect();
+
+    let mut out: Vec<Exposure> = hiding
+        .iter()
+        .flat_map(|(m, k, _)| {
+            cache
+                .get(k)
+                .into_iter()
+                .flat_map(move |ranges| ranges.iter().map(move |&(start, end)| Exposure { mask: m.id, start, end }))
+        })
+        .collect();
     out.sort_by(|a, b| a.start.total_cmp(&b.start));
     Ok(out)
 }
@@ -264,6 +345,25 @@ mod tests {
         assert_eq!(group(&[100.0, 200.0, 400.0, 900.0], 2000.0), vec![(100.0, 500.0), (900.0, 1000.0)]);
         assert_eq!(group(&[1900.0], 1950.0), vec![(1900.0, 1950.0)]);
         assert!(group(&[], 1000.0).is_empty());
+    }
+
+    #[test]
+    fn sustained_grouping_ignores_single_frame_flicker() {
+        // 100..400 has 3 samples (sustained); 900 is an isolated 1-sample flicker (ignored).
+        assert_eq!(group_sustained(&[100.0, 200.0, 400.0, 900.0], 2000.0), vec![(100.0, 500.0)]);
+        assert!(group_sustained(&[1900.0], 1950.0).is_empty());
+        assert_eq!(group_sustained(&[500.0, 600.0], 2000.0), vec![(500.0, 700.0)]);
+    }
+
+    #[test]
+    fn kept_mask_intervals_excludes_cut_segments() {
+        let mask = Mask { id: 1, start: 500.0, end: 5000.0, ..Default::default() };
+        let kept = vec![(0.0, 2000.0), (3500.0, 6000.0)];
+        assert_eq!(kept_mask_intervals(&mask, &kept), vec![(500.0, 2000.0), (3500.0, 5000.0)]);
+
+        // Mask fully inside cut [2000..3500] produces no scan intervals.
+        let cut_mask = Mask { id: 2, start: 2100.0, end: 3400.0, ..Default::default() };
+        assert!(kept_mask_intervals(&cut_mask, &kept).is_empty());
     }
 
     #[test]

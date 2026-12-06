@@ -25,7 +25,11 @@ public struct ProjectLibraryView: View {
     }
 
     private let columns = [
-        GridItem(.adaptive(minimum: LayoutTokens.Editor.libraryCardMinWidth), spacing: SpacingTokens.md)
+        GridItem(
+            .adaptive(minimum: LayoutTokens.Editor.libraryCardMinWidth),
+            spacing: SpacingTokens.md,
+            alignment: .top
+        )
     ]
 
     public var body: some View {

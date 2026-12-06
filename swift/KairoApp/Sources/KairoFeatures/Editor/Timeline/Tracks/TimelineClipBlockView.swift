@@ -3,9 +3,14 @@ import SwiftUI
 import KairoDesignSystem
 
 /// Video clip block rendered on the main timeline track with a lazily decoded
-/// low-resolution first-frame thumbnail, neutral secondary unselected surface,
-/// and accent-colored selection border and trim handles.
+/// low-resolution first-frame thumbnail, primary unselected surface, accent-colored
+/// selection border, and disjoint sibling hit zones for rock-steady edge trimming.
 public struct TimelineClipBlockView: View {
+    private enum DragMode {
+        case trimLeft
+        case trimRight
+    }
+
     private let title: String
     private let subtitle: String?
     private let width: CGFloat
@@ -17,15 +22,16 @@ public struct TimelineClipBlockView: View {
     private let allowsTrimLeft: Bool
     private let allowsTrimRight: Bool
     private let onSelect: () -> Void
+    private let onTrimLeftBegan: (() -> Void)?
     private let onTrimLeftChanged: ((CGFloat) -> Void)?
     private let onTrimLeftEnded: (() -> Void)?
+    private let onTrimRightBegan: (() -> Void)?
     private let onTrimRightChanged: ((CGFloat) -> Void)?
     private let onTrimRightEnded: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
-    @State private var isDraggingLeft = false
-    @State private var isDraggingRight = false
+    @State private var activeDragMode: DragMode?
     @State private var thumbnailImage: CGImage?
 
     public init(
@@ -40,8 +46,10 @@ public struct TimelineClipBlockView: View {
         allowsTrimLeft: Bool = true,
         allowsTrimRight: Bool = true,
         onSelect: @escaping () -> Void,
+        onTrimLeftBegan: (() -> Void)? = nil,
         onTrimLeftChanged: ((CGFloat) -> Void)? = nil,
         onTrimLeftEnded: (() -> Void)? = nil,
+        onTrimRightBegan: (() -> Void)? = nil,
         onTrimRightChanged: ((CGFloat) -> Void)? = nil,
         onTrimRightEnded: (() -> Void)? = nil
     ) {
@@ -56,15 +64,21 @@ public struct TimelineClipBlockView: View {
         self.allowsTrimLeft = allowsTrimLeft
         self.allowsTrimRight = allowsTrimRight
         self.onSelect = onSelect
+        self.onTrimLeftBegan = onTrimLeftBegan
         self.onTrimLeftChanged = onTrimLeftChanged
         self.onTrimLeftEnded = onTrimLeftEnded
+        self.onTrimRightBegan = onTrimRightBegan
         self.onTrimRightChanged = onTrimRightChanged
         self.onTrimRightEnded = onTrimRightEnded
     }
 
+    private var canShowTrimHandles: Bool {
+        width >= 16
+    }
+
     private var showsHandles: Bool {
-        width >= LayoutTokens.Editor.timelineHandleWidth * 3
-            && (isHovered || isSelected || isDraggingLeft || isDraggingRight)
+        canShowTrimHandles
+            && (isHovered || isSelected || activeDragMode == .trimLeft || activeDragMode == .trimRight)
     }
 
     public var body: some View {
@@ -77,19 +91,29 @@ public struct TimelineClipBlockView: View {
         let showsLabels = showsThumbnail
             ? width >= thumbnailWidth + 60
             : width >= 36
-        let handleWidth = min(LayoutTokens.Editor.timelineHandleWidth, width * 0.25)
+        let enableLeftTrim = allowsTrimLeft && onTrimLeftChanged != nil && canShowTrimHandles
+        let enableRightTrim = allowsTrimRight && onTrimRightChanged != nil && canShowTrimHandles
+        let handleWidth = min(
+            LayoutTokens.Editor.timelineHandleWidth,
+            max(LayoutTokens.Editor.timelineMinHandleWidth, width * 0.26)
+        )
         let thumbnailBucket = TimelineClipThumbnailLoader.cacheKey(forSourceMs: thumbnailSourceMs)
 
         ZStack(alignment: .leading) {
-            // Unselected secondary base + anti-blink hover and selected accent washes
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(ColorTokens.secondary)
+            // Unselected primary base + anti-blink hover and selected accent washes (scoped animation)
+            ZStack {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(ColorTokens.primary)
 
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(ColorTokens.secondaryHover.opacity(isHovered && !isSelected ? 1.0 : 0.0))
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(ColorTokens.hoverWash.opacity(isHovered && !isSelected ? 1.0 : 0.0))
 
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(ColorTokens.accentPrimary.opacity(isSelected ? 0.10 : 0.0))
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(ColorTokens.accentPrimary.opacity(isSelected ? 0.10 : 0.0))
+            }
+            .animation(reduceMotion ? nil : AnimationTokens.fastAnimation, value: isHovered)
+            .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isSelected)
+            .allowsHitTesting(false)
 
             // Leading single first-frame thumbnail + stacked clip metadata
             HStack(spacing: SpacingTokens.sm) {
@@ -124,48 +148,68 @@ public struct TimelineClipBlockView: View {
             .padding(.trailing, SpacingTokens.sm)
             .allowsHitTesting(false)
 
-            // Left & right accent trim handles
+            // Disjoint sibling hit zones: left trim | selectable body | right trim
             HStack(spacing: 0) {
-                if allowsTrimLeft, onTrimLeftChanged != nil {
-                    trimHandle(isActive: isDraggingLeft)
+                if enableLeftTrim {
+                    trimHandle(isActive: activeDragMode == .trimLeft)
                         .frame(width: handleWidth, height: height)
                         .contentShape(.rect)
                         .kairoCursor(.resizeLeftRight)
-                        .highPriorityGesture(
-                            DragGesture(minimumDistance: 1, coordinateSpace: .named("timelineContent"))
+                        .gesture(
+                            DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineContent"))
                                 .onChanged { value in
-                                    if !isDraggingLeft {
-                                        isDraggingLeft = true
+                                    if activeDragMode == nil {
+                                        guard abs(value.translation.width) >= 1 else { return }
+                                        activeDragMode = .trimLeft
                                         onSelect()
+                                        onTrimLeftBegan?()
                                     }
+                                    guard activeDragMode == .trimLeft else { return }
                                     onTrimLeftChanged?(value.translation.width)
                                 }
                                 .onEnded { _ in
-                                    isDraggingLeft = false
-                                    onTrimLeftEnded?()
+                                    if activeDragMode == .trimLeft {
+                                        activeDragMode = nil
+                                        onTrimLeftEnded?()
+                                    } else {
+                                        onSelect()
+                                    }
                                 }
                         )
                 }
 
-                Spacer(minLength: 0)
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(.rect)
+                    .kairoCursor(.pointingHand)
+                    .onTapGesture {
+                        onSelect()
+                    }
 
-                if allowsTrimRight, onTrimRightChanged != nil {
-                    trimHandle(isActive: isDraggingRight)
+                if enableRightTrim {
+                    trimHandle(isActive: activeDragMode == .trimRight)
                         .frame(width: handleWidth, height: height)
                         .contentShape(.rect)
                         .kairoCursor(.resizeLeftRight)
-                        .highPriorityGesture(
-                            DragGesture(minimumDistance: 1, coordinateSpace: .named("timelineContent"))
+                        .gesture(
+                            DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineContent"))
                                 .onChanged { value in
-                                    if !isDraggingRight {
-                                        isDraggingRight = true
+                                    if activeDragMode == nil {
+                                        guard abs(value.translation.width) >= 1 else { return }
+                                        activeDragMode = .trimRight
                                         onSelect()
+                                        onTrimRightBegan?()
                                     }
+                                    guard activeDragMode == .trimRight else { return }
                                     onTrimRightChanged?(value.translation.width)
                                 }
                                 .onEnded { _ in
-                                    isDraggingRight = false
-                                    onTrimRightEnded?()
+                                    if activeDragMode == .trimRight {
+                                        activeDragMode = nil
+                                        onTrimRightEnded?()
+                                    } else {
+                                        onSelect()
+                                    }
                                 }
                         )
                 }
@@ -187,17 +231,12 @@ public struct TimelineClipBlockView: View {
                         lineWidth: BorderTokens.selectedBorder
                     )
             }
+            .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isSelected)
             .allowsHitTesting(false)
-        }
-        .contentShape(.rect(cornerRadius: cornerRadius, style: .continuous))
-        .onTapGesture {
-            onSelect()
         }
         .onHover { hovering in
             isHovered = hovering
         }
-        .animation(reduceMotion ? nil : AnimationTokens.fastAnimation, value: isHovered)
-        .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isSelected)
         .task(id: thumbnailBucket) {
             let decoded = await thumbnailLoader.thumbnail(forSourceMs: thumbnailSourceMs)
             guard !Task.isCancelled, let decoded else { return }
@@ -215,7 +254,7 @@ public struct TimelineClipBlockView: View {
 
     private func thumbnailBox(width: CGFloat, height: CGFloat, cornerRadius: CGFloat) -> some View {
         ZStack {
-            ColorTokens.primary.opacity(0.45)
+            ColorTokens.secondary
 
             KairoIconView(.film, size: LayoutTokens.Controls.compactIconSize - SpacingTokens.xs)
                 .foregroundStyle(ColorTokens.contentDimmed)
@@ -246,5 +285,6 @@ public struct TimelineClipBlockView: View {
                 .fill(Color.white.opacity(showsHandles || isActive ? 0.90 : 0.0))
                 .frame(width: 2, height: min(18, height * 0.42))
         }
+        .animation(reduceMotion ? nil : AnimationTokens.fastAnimation, value: showsHandles)
     }
 }

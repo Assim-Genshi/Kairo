@@ -735,7 +735,9 @@ impl EditorSession {
                 self.status = Some(silence_note(&self.rec, p).into());
             }
         }
-        self.mask_watch.update(&self.project.timeline.masks);
+        let kept_spans: Vec<(f64, f64)> =
+            self.preview.scene.map.links.iter().map(|l| (l.src_start, l.src_end)).collect();
+        self.mask_watch.update(&self.project.timeline.masks, &kept_spans);
         if self.dirty_at.is_some_and(|t| t.elapsed() > Duration::from_millis(800)) {
             self.save();
         }

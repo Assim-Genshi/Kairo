@@ -1,13 +1,16 @@
+import AppKit
 import SwiftUI
 import KairoDesignSystem
 import KairoKit
 
 /// Main video clip track supporting source-bound edge trimming (auto-materializing implicit slices),
-/// lazy background first-frame thumbnails, deferred audio rebuild during drag, and interactive
-/// cursor-transition pills on cut seams.
+/// frozen timeline scale during trims, purely visual cut-seam gaps around circular transition pills,
+/// lazy background first-frame thumbnails, and deferred audio rebuild during drag.
 public struct TimelineClipsTrackView: View {
     private let model: EditorModel
     private let space: TimelineCoordinateSpace
+    private let onTrimActiveChanged: (Bool) -> Void
+    private let onSnapGuideChanged: (CGFloat?) -> Void
 
     @State private var trimSnapshot: TrimSnapshot?
 
@@ -15,13 +18,22 @@ public struct TimelineClipsTrackView: View {
         let sliceID: UInt64
         let initialStart: Double
         let initialEnd: Double
+        let initialPbStart: Double
+        let initialPbEnd: Double
         let speed: Double
         let bounds: ClosedRange<Double>
     }
 
-    public init(model: EditorModel, space: TimelineCoordinateSpace) {
+    public init(
+        model: EditorModel,
+        space: TimelineCoordinateSpace,
+        onTrimActiveChanged: @escaping (Bool) -> Void = { _ in },
+        onSnapGuideChanged: @escaping (CGFloat?) -> Void = { _ in }
+    ) {
         self.model = model
         self.space = space
+        self.onTrimActiveChanged = onTrimActiveChanged
+        self.onSnapGuideChanged = onSnapGuideChanged
     }
 
     private var screenAspectRatio: CGFloat {
@@ -32,17 +44,24 @@ public struct TimelineClipsTrackView: View {
         return CGFloat(screen.width) / CGFloat(screen.height)
     }
 
+    private var orderedSlices: [KairoSlice] {
+        model.project.timeline.slices.sorted {
+            if $0.start != $1.start { return $0.start < $1.start }
+            return $0.id < $1.id
+        }
+    }
+
     public var body: some View {
         let trackHeight = TimelineTrackStyle.clips.rowHeight
         let blockHeight = trackHeight - SpacingTokens.sm
-        let slices = model.project.timeline.slices
+        let slices = orderedSlices
         let aspectRatio = screenAspectRatio
 
         ZStack(alignment: .leading) {
             Color.clear
 
             TimelineTrackLaneBackgroundView(
-                neutralWidth: space.contentWidth,
+                width: space.playbackWidth,
                 height: blockHeight
             )
 
@@ -51,7 +70,7 @@ public struct TimelineClipsTrackView: View {
                 TimelineClipBlockView(
                     title: "Full Clip",
                     subtitle: EditorTimecodeFormatter.compactDuration(ms: model.durationMs),
-                    width: space.contentWidth,
+                    width: space.playbackWidth,
                     height: blockHeight,
                     thumbnailSourceMs: 0,
                     thumbnailAspectRatio: aspectRatio,
@@ -65,11 +84,17 @@ public struct TimelineClipsTrackView: View {
                             model.selection = .slice(first.id)
                         }
                     },
+                    onTrimLeftBegan: {
+                        beginImplicitTrim()
+                    },
                     onTrimLeftChanged: { dx in
                         trimImplicitSlice(edge: .left, translationX: dx)
                     },
                     onTrimLeftEnded: {
                         finishTrim()
+                    },
+                    onTrimRightBegan: {
+                        beginImplicitTrim()
                     },
                     onTrimRightChanged: { dx in
                         trimImplicitSlice(edge: .right, translationX: dx)
@@ -83,9 +108,14 @@ public struct TimelineClipsTrackView: View {
                 ForEach(Array(slices.enumerated()), id: \.element.id) { index, slice in
                     let pbStart = space.playbackMs(forSourceMs: slice.start)
                     let pbEnd = space.playbackMs(forSourceMs: slice.end)
-                    let xStart = space.x(forPlaybackMs: pbStart)
-                    let xEnd = space.x(forPlaybackMs: pbEnd)
-                    let width = max(LayoutTokens.Editor.timelineBlockMinWidth, xEnd - xStart)
+                    let rawXStart = space.x(forPlaybackMs: pbStart)
+                    let rawXEnd = space.x(forPlaybackMs: pbEnd)
+                    let visual = TimelineCoordinateSpace.videoClipVisualFrame(
+                        sliceIndex: index,
+                        sliceCount: slices.count,
+                        rawXStart: rawXStart,
+                        rawXEnd: rawXEnd
+                    )
                     // Keep the thumbnail steady while dragging the left edge; refresh on release.
                     let thumbnailSourceMs = trimSnapshot?.sliceID == slice.id
                         ? trimSnapshot!.initialStart
@@ -94,7 +124,7 @@ public struct TimelineClipsTrackView: View {
                     TimelineClipBlockView(
                         title: sliceTitle(index: index, slice: slice),
                         subtitle: EditorTimecodeFormatter.compactDuration(ms: slice.playbackLengthMs),
-                        width: width,
+                        width: visual.width,
                         height: blockHeight,
                         thumbnailSourceMs: thumbnailSourceMs,
                         thumbnailAspectRatio: aspectRatio,
@@ -105,11 +135,17 @@ public struct TimelineClipsTrackView: View {
                         onSelect: {
                             model.selection = .slice(slice.id)
                         },
+                        onTrimLeftBegan: {
+                            beginTrim(for: slice.id)
+                        },
                         onTrimLeftChanged: { dx in
                             trimSlice(id: slice.id, edge: .left, translationX: dx)
                         },
                         onTrimLeftEnded: {
                             finishTrim()
+                        },
+                        onTrimRightBegan: {
+                            beginTrim(for: slice.id)
                         },
                         onTrimRightChanged: { dx in
                             trimSlice(id: slice.id, edge: .right, translationX: dx)
@@ -118,10 +154,10 @@ public struct TimelineClipsTrackView: View {
                             finishTrim()
                         }
                     )
-                    .offset(x: xStart)
+                    .offset(x: visual.x)
                 }
 
-                // Cut-seam cursor-transition badges between adjacent clips
+                // Circular cursor-transition badges centered cleanly inside the visual cut gap
                 ForEach(Array(slices.enumerated().dropFirst()), id: \.element.id) { _, incoming in
                     let seamPb = space.playbackMs(forSourceMs: incoming.start)
                     let seamX = space.x(forPlaybackMs: seamPb)
@@ -147,46 +183,82 @@ public struct TimelineClipsTrackView: View {
         return "Clip \(index + 1)"
     }
 
+    private func beginImplicitTrim() {
+        model.ensureSlicesMaterialized()
+        guard let first = orderedSlices.first else { return }
+        model.selection = .slice(first.id)
+        beginTrim(for: first.id)
+    }
+
+    private func beginTrim(for id: UInt64) {
+        let slices = orderedSlices
+        guard let idx = slices.firstIndex(where: { $0.id == id }) else {
+            trimSnapshot = nil
+            return
+        }
+        let slice = slices[idx]
+        let bounds = TimelineCoordinateSpace.sliceTrimBounds(
+            at: idx,
+            in: slices,
+            sourceDurationMs: model.sourceDurationMs
+        )
+        trimSnapshot = TrimSnapshot(
+            sliceID: id,
+            initialStart: slice.start,
+            initialEnd: slice.end,
+            initialPbStart: space.playbackMs(forSourceMs: slice.start),
+            initialPbEnd: space.playbackMs(forSourceMs: slice.end),
+            speed: max(slice.speed, 0.05),
+            bounds: bounds
+        )
+        onTrimActiveChanged(true)
+    }
+
     private func trimImplicitSlice(edge: TimelineCoordinateSpace.TrimEdge, translationX: CGFloat) {
         if trimSnapshot == nil {
-            model.ensureSlicesMaterialized()
-            guard let first = model.project.timeline.slices.first else { return }
-            model.selection = .slice(first.id)
+            beginImplicitTrim()
         }
-        guard let first = model.project.timeline.slices.first else { return }
-        trimSlice(id: first.id, edge: edge, translationX: translationX)
+        guard let id = trimSnapshot?.sliceID else { return }
+        trimSlice(id: id, edge: edge, translationX: translationX)
     }
 
     private func trimSlice(id: UInt64, edge: TimelineCoordinateSpace.TrimEdge, translationX: CGFloat) {
-        let slices = model.project.timeline.slices
-        guard let idx = slices.firstIndex(where: { $0.id == id }) else { return }
-
         if trimSnapshot == nil || trimSnapshot?.sliceID != id {
-            let slice = slices[idx]
-            let bounds = TimelineCoordinateSpace.sliceTrimBounds(
-                at: idx,
-                in: slices,
-                sourceDurationMs: model.sourceDurationMs
-            )
-            trimSnapshot = TrimSnapshot(
-                sliceID: id,
-                initialStart: slice.start,
-                initialEnd: slice.end,
-                speed: max(slice.speed, 0.05),
-                bounds: bounds
-            )
+            beginTrim(for: id)
         }
-
         guard let snapshot = trimSnapshot else { return }
-        let deltaPlaybackMs = space.playbackMs(forDeltaX: translationX)
+
+        var deltaPlaybackMs = space.playbackMs(forDeltaX: translationX)
+        let snapEnabled = !NSEvent.modifierFlags.contains(.option)
+        var snapGuideX: CGFloat?
+
+        if snapEnabled {
+            let candidatePb = (edge == .left ? snapshot.initialPbStart : snapshot.initialPbEnd) + deltaPlaybackMs
+            let snapped = TimelineSnapEngine.snap(
+                candidateMs: candidatePb,
+                targetsMs: [model.playheadMs],
+                in: space,
+                thresholdPx: LayoutTokens.Editor.timelineSnapThresholdPx
+            )
+            if snapped.didSnap {
+                deltaPlaybackMs = snapped.valueMs - (edge == .left ? snapshot.initialPbStart : snapshot.initialPbEnd)
+                snapGuideX = space.x(forPlaybackMs: snapped.valueMs)
+            }
+        }
+        onSnapGuideChanged(snapGuideX)
+
         let deltaSourceMs = deltaPlaybackMs * snapshot.speed
+        let minSourceLen = max(
+            LayoutTokens.Editor.timelineMinClipLengthMs,
+            LayoutTokens.Editor.timelineMinClipLengthMs * snapshot.speed
+        )
         let result = TimelineCoordinateSpace.trimmedRange(
             initialStart: snapshot.initialStart,
             initialEnd: snapshot.initialEnd,
             edge: edge,
             deltaMs: deltaSourceMs,
             bounds: snapshot.bounds,
-            minLengthMs: 120.0
+            minLengthMs: minSourceLen
         )
 
         model.mutateProject(coalesce: true, rebuildAudio: false) { draft in
@@ -198,6 +270,8 @@ public struct TimelineClipsTrackView: View {
 
     private func finishTrim() {
         trimSnapshot = nil
+        onSnapGuideChanged(nil)
+        onTrimActiveChanged(false)
         model.flushAudioRebuild()
     }
 }

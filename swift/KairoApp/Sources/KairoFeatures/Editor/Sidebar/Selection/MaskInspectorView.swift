@@ -2,7 +2,8 @@ import SwiftUI
 import KairoDesignSystem
 import KairoKit
 
-/// Contextual inspector for a selected privacy mask or spotlight highlight region.
+/// Contextual inspector for a selected privacy mask or spotlight highlight region,
+/// including non-destructive exposure warning controls (Jump / Cut / Dismiss).
 public struct MaskInspectorView: View {
     private let model: EditorModel
     private let maskID: UInt64
@@ -18,7 +19,23 @@ public struct MaskInspectorView: View {
 
     public var body: some View {
         if let mask {
+            let exposures = model.activeExposures(forMaskID: mask.id)
+
             VStack(alignment: .leading, spacing: SpacingTokens.md) {
+                if !exposures.isEmpty {
+                    KairoInspectorSection("Exposure Warnings") {
+                        Text("Content under this mask shifted noticeably during the spans below. Preview each moment before cutting or dismissing.")
+                            .font(TypographyTokens.caption)
+                            .foregroundStyle(ColorTokens.contentSecondary)
+
+                        VStack(spacing: SpacingTokens.xs) {
+                            ForEach(Array(exposures.enumerated()), id: \.offset) { _, exposure in
+                                exposureRow(exposure)
+                            }
+                        }
+                    }
+                }
+
                 KairoInspectorSection("Mask Effect") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SpacingTokens.xs), count: 3), spacing: SpacingTokens.xs) {
                         ForEach(KairoMaskKind.allCases, id: \.self) { kind in
@@ -80,6 +97,53 @@ public struct MaskInspectorView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func exposureRow(_ exposure: ExposureDto) -> some View {
+        let startText = EditorTimecodeFormatter.timecode(ms: exposure.startPlaybackMs)
+        let endText = EditorTimecodeFormatter.timecode(ms: exposure.endPlaybackMs)
+        let durationText = EditorTimecodeFormatter.compactDuration(
+            ms: max(0, exposure.endPlaybackMs - exposure.startPlaybackMs)
+        )
+
+        return VStack(alignment: .leading, spacing: SpacingTokens.xs) {
+            HStack(spacing: SpacingTokens.xs) {
+                KairoIconView(.triangleAlert, size: LayoutTokens.Controls.compactIconSize - SpacingTokens.xs)
+                    .foregroundStyle(ColorTokens.trackWarning)
+
+                Text("\(startText) – \(endText)")
+                    .font(TypographyTokens.monoSmall)
+                    .foregroundStyle(ColorTokens.contentPrimary)
+
+                Spacer()
+
+                Text(durationText)
+                    .font(TypographyTokens.caption)
+                    .foregroundStyle(ColorTokens.contentSecondary)
+            }
+
+            HStack(spacing: SpacingTokens.xs) {
+                KairoButton("Jump", variant: .secondary, size: .compact) {
+                    model.seek(toPlaybackMs: exposure.startPlaybackMs)
+                }
+
+                KairoButton("Cut", variant: .primary, size: .compact) {
+                    model.seek(toPlaybackMs: exposure.startPlaybackMs)
+                    model.cutExposure(exposure)
+                }
+
+                KairoButton("Dismiss", variant: .secondary, size: .compact) {
+                    model.dismissExposure(exposure)
+                }
+            }
+        }
+        .padding(SpacingTokens.sm)
+        .background(ColorTokens.primary)
+        .clipShape(.rect(cornerRadius: RadiusTokens.sm, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: RadiusTokens.sm, style: .continuous)
+                .strokeBorder(ColorTokens.borderPrimary, lineWidth: BorderTokens.hairlineBorder)
         }
     }
 
