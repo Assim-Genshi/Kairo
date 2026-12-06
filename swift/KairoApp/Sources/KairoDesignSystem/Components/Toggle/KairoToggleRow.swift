@@ -106,7 +106,7 @@ private struct KairoToggleRowButtonStyle: ButtonStyle {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoToggleRow") {
     @Previewable @State var enhance = true
     @Previewable @State var mute = false

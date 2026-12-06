@@ -82,7 +82,7 @@ public struct KairoChoiceChip: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoChoiceChip") {
     @Previewable @State var selected = "Medium"
 

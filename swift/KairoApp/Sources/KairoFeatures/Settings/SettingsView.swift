@@ -93,7 +93,7 @@ public struct SettingsView: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("SettingsView") {
     let suiteName = "kairo.preview.settings"
     let defaults = UserDefaults(suiteName: suiteName) ?? .standard

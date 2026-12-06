@@ -22,7 +22,7 @@ public struct KairoAccentGlow: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoAccentGlow") {
     ColorTokens.accentPrimary
         .overlay { KairoAccentGlow() }

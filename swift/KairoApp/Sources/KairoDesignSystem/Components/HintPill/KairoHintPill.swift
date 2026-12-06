@@ -96,7 +96,7 @@ public struct KairoHintPill: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoHintPill") {
     VStack(spacing: SpacingTokens.Stack.regular) {
         KairoHintPill("400 × 300")

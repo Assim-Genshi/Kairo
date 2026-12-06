@@ -1,8 +1,8 @@
 import SwiftUI
 import KairoDesignSystem
 
-/// Floating vertical icon-and-label rail island switching between the 7 Editor style inspector tabs
-/// using `KairoSegmentedTabs` in its `.bare`, `.vertical` configuration.
+/// Vertical icon-and-label tab rail switching between the 7 Editor style inspector tabs
+/// using `KairoSegmentedTabs` in its `.bare`, `.vertical` configuration inside the unified sidebar island.
 public struct EditorSidebarRailView: View {
     @Binding private var activeTab: EditorSidebarTab
     private let hasSelection: Bool
@@ -41,11 +41,10 @@ public struct EditorSidebarRailView: View {
         }
         .frame(width: LayoutTokens.Editor.sidebarRailWidth)
         .frame(maxHeight: .infinity)
-        .kairoFloatingPanel()
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("EditorSidebarRailView") {
     @Previewable @State var activeTab: EditorSidebarTab = .canvas
 
@@ -54,6 +53,7 @@ public struct EditorSidebarRailView: View {
         hasSelection: false,
         onSelectTab: { activeTab = $0 }
     )
+    .kairoFloatingPanel()
     .padding(LayoutTokens.FloatingPanel.outerPadding)
     .frame(height: 520)
     .background(ColorTokens.editorStageBackground)

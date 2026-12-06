@@ -39,6 +39,12 @@ public struct TimelineZoomTrackView: View {
                     }
                 }
 
+            TimelineTrackLaneBackgroundView(
+                trackAccent: TimelineTrackStyle.zoom.accentColor,
+                width: space.contentWidth,
+                height: blockHeight
+            )
+
             if let ghostPlacement {
                 TimelineGhostBlockView(
                     accentColor: TimelineTrackStyle.zoom.accentColor,

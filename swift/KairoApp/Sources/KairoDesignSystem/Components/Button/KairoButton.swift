@@ -135,7 +135,7 @@ public struct KairoButton: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoButton") {
     HStack(spacing: SpacingTokens.Stack.regular) {
         KairoButton("Record", icon: .record, variant: .primary) {}

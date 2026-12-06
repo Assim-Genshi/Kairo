@@ -29,6 +29,12 @@ public struct TimelineLayoutTrackView: View {
         ZStack(alignment: .leading) {
             Color.clear
 
+            TimelineTrackLaneBackgroundView(
+                trackAccent: TimelineTrackStyle.layout.accentColor,
+                width: space.contentWidth,
+                height: blockHeight
+            )
+
             ForEach(model.project.timeline.layouts) { layout in
                 if let range = space.playbackRange(sourceStart: layout.start, sourceEnd: layout.end) {
                     let xStart = space.x(forPlaybackMs: range.start)

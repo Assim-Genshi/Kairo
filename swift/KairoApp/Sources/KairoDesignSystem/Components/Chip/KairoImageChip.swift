@@ -72,7 +72,7 @@ public struct KairoImageChip: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoImageChip") {
     @Previewable @State var selected = "system"
 

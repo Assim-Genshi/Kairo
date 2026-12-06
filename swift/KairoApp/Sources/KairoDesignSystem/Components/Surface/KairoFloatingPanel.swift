@@ -24,7 +24,7 @@ public extension View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoFloatingPanel") {
     @Previewable @State var tab = "canvas"
     @Previewable @State var blur = 10.0

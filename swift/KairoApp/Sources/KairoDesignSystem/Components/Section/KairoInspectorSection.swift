@@ -61,7 +61,7 @@ public extension KairoInspectorSection where Accessory == EmptyView {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoInspectorSection") {
     @Previewable @State var blur = 12.0
     @Previewable @State var enhance = true

@@ -1,8 +1,8 @@
 import SwiftUI
 import KairoDesignSystem
 
-/// Top-Left zone of the 3-row Editor workspace: two separate floating islands
-/// (the vertical tab rail island + the active style/selection inspector island).
+/// Left zone of the Editor workspace: a single floating island combining the vertical
+/// tab rail and the active style/selection inspector separated by a hairline divider.
 public struct EditorSidebarView: View {
     @Bindable private var model: EditorModel
 
@@ -11,7 +11,7 @@ public struct EditorSidebarView: View {
     }
 
     public var body: some View {
-        HStack(spacing: LayoutTokens.FloatingPanel.panelGap) {
+        HStack(spacing: 0) {
             EditorSidebarRailView(
                 activeTab: $model.activeTab,
                 hasSelection: !model.selection.isNone
@@ -20,14 +20,19 @@ public struct EditorSidebarView: View {
                 model.activeTab = tab
             }
 
-            inspectorIsland
+            Rectangle()
+                .fill(ColorTokens.borderPrimary)
+                .frame(width: BorderTokens.hairlineBorder)
+
+            inspectorContent
         }
+        .kairoFloatingPanel()
         .padding(LayoutTokens.FloatingPanel.outerPadding)
         .frame(width: LayoutTokens.Editor.sidebarTotalWidth)
         .frame(maxHeight: .infinity)
     }
 
-    private var inspectorIsland: some View {
+    private var inspectorContent: some View {
         VStack(spacing: 0) {
             if !model.selection.isNone {
                 selectionHeader
@@ -50,7 +55,6 @@ public struct EditorSidebarView: View {
         }
         .frame(width: LayoutTokens.Editor.sidebarContentWidth)
         .frame(maxHeight: .infinity)
-        .kairoFloatingPanel()
     }
 
     private var selectionHeader: some View {

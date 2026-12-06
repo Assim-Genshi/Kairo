@@ -41,6 +41,11 @@ public struct TimelineClipsTrackView: View {
         ZStack(alignment: .leading) {
             Color.clear
 
+            TimelineTrackLaneBackgroundView(
+                neutralWidth: space.contentWidth,
+                height: blockHeight
+            )
+
             if slices.isEmpty {
                 // Implicit full-recording clip — dragging either edge materializes slices[0] automatically.
                 TimelineClipBlockView(

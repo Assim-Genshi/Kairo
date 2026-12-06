@@ -152,6 +152,7 @@ SWIFT_BUILD_ARGS=(
     -j "$JOBS"
     --disable-index-store
     -debug-info-format none
+    -Xswiftc -DKAIRO_SKIP_PREVIEWS
     -Xlinker -rpath -Xlinker @executable_path/../Frameworks
 )
 if [ "$CONFIG" = "release" ]; then

@@ -115,7 +115,7 @@ private struct SegmentedTabsContainerModifier: ViewModifier {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoSegmentedTabs") {
     @Previewable @State var mode = "display"
     @Previewable @State var tab = "canvas"

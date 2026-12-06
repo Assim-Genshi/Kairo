@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 import SwiftUI
 
 #Preview("KairoTooltip — Light") {

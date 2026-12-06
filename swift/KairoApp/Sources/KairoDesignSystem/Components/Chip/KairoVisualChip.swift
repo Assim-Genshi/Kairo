@@ -39,7 +39,7 @@ public struct KairoVisualChip<Content: View>: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoVisualChip") {
     @Previewable @State var selected = "16:9"
 

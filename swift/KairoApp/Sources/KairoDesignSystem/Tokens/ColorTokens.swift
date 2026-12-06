@@ -149,4 +149,17 @@ public enum ColorTokens {
 
     /// Cut-seam cursor transition badge accent.
     public static let trackSeam = accentPrimary
+
+    /// Subtle neutral recessed lane fill used behind the video clip track.
+    public static let timelineLaneNeutralFill = hoverWash
+
+    /// Soft tinted lane fill communicating which track type belongs in an empty timeline row.
+    public static func timelineLaneFill(for trackColor: Color) -> Color {
+        trackColor.opacity(0.08)
+    }
+
+    /// Subtle tinted hairline border framing a timeline track lane.
+    public static func timelineLaneBorder(for trackColor: Color) -> Color {
+        trackColor.opacity(0.22)
+    }
 }

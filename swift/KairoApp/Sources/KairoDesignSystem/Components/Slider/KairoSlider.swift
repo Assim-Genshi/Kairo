@@ -170,7 +170,7 @@ public struct KairoSlider: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoSlider") {
     @Previewable @State var padding = 18.0
     @Previewable @State var blur = 100.0

@@ -54,7 +54,7 @@ public struct KairoIconChip: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoIconChip") {
     @Previewable @State var selected = "Laptop"
 

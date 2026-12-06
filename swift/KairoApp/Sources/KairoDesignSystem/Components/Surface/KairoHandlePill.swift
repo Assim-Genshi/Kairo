@@ -79,7 +79,7 @@ public struct KairoHandlePill: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoHandlePill") {
     HStack(spacing: SpacingTokens.lg) {
         KairoHandlePill(height: 18, isActive: false, isHighlighted: false)

@@ -83,7 +83,7 @@ public struct KairoCurveChip: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoCurveChip") {
     @Previewable @State var selected = "Smooth"
 

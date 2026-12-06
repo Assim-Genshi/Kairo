@@ -112,7 +112,7 @@ public struct RecordingToolbarView: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("RecordingToolbarView") {
     RecordingToolbarView(model: RecordingToolbarModel(onClose: {}))
 }

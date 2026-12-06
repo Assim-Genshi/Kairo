@@ -1,8 +1,8 @@
 import SwiftUI
 import KairoDesignSystem
 
-/// Row 2 (Middle) of the Editor Studio layout: editing actions, transport controls,
-/// live timecode, and timeline zoom.
+/// Preview-column toolbar beneath `EditorPreviewPaneView`:
+/// timecode, history & deletion actions, transport controls, and timeline zoom.
 public struct EditorToolbarView: View {
     private let model: EditorModel
 
@@ -14,10 +14,6 @@ public struct EditorToolbarView: View {
         @Bindable var model = model
         let undoCommand = KairoCommandCatalog.command(for: .editorUndo)
         let redoCommand = KairoCommandCatalog.command(for: .editorRedo)
-        let splitCommand = KairoCommandCatalog.command(for: .timelineSplitAtPlayhead)
-        let addZoomCommand = KairoCommandCatalog.command(for: .timelineAddZoom)
-        let addMaskCommand = KairoCommandCatalog.command(for: .timelineAddMask)
-        let addLayoutCommand = KairoCommandCatalog.command(for: .timelineAddLayout)
         let deleteCommand = KairoCommandCatalog.command(for: .timelineDeleteSelection)
         let prevFrameCommand = KairoCommandCatalog.command(for: .playbackPreviousFrame)
         let playPauseCommand = KairoCommandCatalog.command(for: .playbackTogglePlay)
@@ -25,7 +21,7 @@ public struct EditorToolbarView: View {
         let loopCommand = KairoCommandCatalog.command(for: .playbackToggleLoop)
 
         HStack(spacing: SpacingTokens.sm) {
-            // Left: Timecode, history & timeline creation actions
+            // Left: Timecode, history & delete selection actions
             HStack(spacing: SpacingTokens.xs) {
                 HStack(spacing: SpacingTokens.xs) {
                     Text(EditorTimecodeFormatter.timecode(ms: model.playheadMs))
@@ -67,27 +63,9 @@ public struct EditorToolbarView: View {
                 .disabled(!model.canRedo)
                 .opacity(model.canRedo ? 1.0 : OpacityTokens.disabled)
 
-                KairoToolbarDivider()
-
-                KairoButton(command: splitCommand, variant: .secondary, size: .compact) {
-                    KairoCommandDispatcher.shared.dispatch(splitCommand.id, editorModel: model)
-                }
-
-                KairoButton(command: addZoomCommand, variant: .secondary, size: .compact) {
-                    KairoCommandDispatcher.shared.dispatch(addZoomCommand.id, editorModel: model)
-                }
-
-                KairoButton(command: addMaskCommand, variant: .secondary, size: .compact) {
-                    KairoCommandDispatcher.shared.dispatch(addMaskCommand.id, editorModel: model)
-                }
-
-                if model.recording.hasCamera {
-                    KairoButton(command: addLayoutCommand, variant: .secondary, size: .compact) {
-                        KairoCommandDispatcher.shared.dispatch(addLayoutCommand.id, editorModel: model)
-                    }
-                }
-
                 if !model.selection.isNone {
+                    KairoToolbarDivider()
+
                     KairoButton(
                         iconOnlyCommand: deleteCommand,
                         variant: .secondary,
@@ -160,7 +138,8 @@ public struct EditorToolbarView: View {
                     .foregroundStyle(ColorTokens.contentSecondary)
             }
         }
-        .padding(.horizontal, SpacingTokens.md)
+        .padding(.leading, SpacingTokens.sm)
+        .padding(.trailing, LayoutTokens.FloatingPanel.outerPadding)
         .frame(height: LayoutTokens.Editor.toolbarHeight)
     }
 }

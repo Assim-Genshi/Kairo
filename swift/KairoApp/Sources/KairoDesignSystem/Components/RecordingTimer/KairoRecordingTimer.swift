@@ -140,7 +140,7 @@ public struct KairoRecordingTimer: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoRecordingTimer") {
     HStack(spacing: SpacingTokens.Stack.regular) {
         KairoRecordingTimer("00:00", isBlinking: false)

@@ -4,9 +4,8 @@ import KairoKit
 
 /// Root Studio Editor layout:
 /// - Top: Transparent custom title bar (`EditorTitleBarView`) with Lights-managed traffic lights
-/// - Row 1: Left Sidebar controls + Right live 60fps Metal preview canvas
-/// - Row 2: Video editor transport, editing, and timeline zoom toolbar
-/// - Row 3: Synchronized multi-track timeline
+/// - Row 1: Unified Left Sidebar island + Right Preview Column (`EditorPreviewPaneView` + `EditorToolbarView`)
+/// - Row 2: Vertical editing tools column + Synchronized multi-track timeline
 public struct EditorWorkspaceView: View {
     @Bindable private var model: EditorModel
     private let isFullScreen: Bool
@@ -38,17 +37,19 @@ public struct EditorWorkspaceView: View {
                 onOpenLibrary: onOpenLibrary
             )
 
-            // Row 1 (Top): Left Sidebar + Right Preview Stage
+            // Row 1 (Top): Left Sidebar + Right Preview Column (Preview + Toolbar)
             HStack(spacing: 0) {
                 EditorSidebarView(model: model)
-                EditorPreviewPaneView(model: model)
+
+                VStack(spacing: 0) {
+                    EditorPreviewPaneView(model: model)
+                    EditorToolbarView(model: model)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Row 2 (Middle): Video Editor Toolbar
-            EditorToolbarView(model: model)
-
-            // Row 3 (Bottom): Multi-Track Timeline
+            // Row 2 (Bottom): Vertical Editing Tools + Multi-Track Timeline
             EditorTimelineView(model: model)
                 .frame(height: LayoutTokens.Editor.timelineDefaultHeight)
         }

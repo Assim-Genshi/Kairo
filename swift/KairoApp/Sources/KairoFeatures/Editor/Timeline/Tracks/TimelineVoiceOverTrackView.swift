@@ -27,6 +27,12 @@ public struct TimelineVoiceOverTrackView: View {
         ZStack(alignment: .leading) {
             Color.clear
 
+            TimelineTrackLaneBackgroundView(
+                trackAccent: TimelineTrackStyle.voiceOver.accentColor,
+                width: space.contentWidth,
+                height: blockHeight
+            )
+
             ForEach(Array(model.project.timeline.voiceovers.enumerated()), id: \.element.id) { index, vo in
                 if let range = space.voiceOverPlaybackRange(sourceStart: vo.start, durationMs: vo.duration) {
                     let xStart = space.x(forPlaybackMs: range.start)

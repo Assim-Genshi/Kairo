@@ -112,7 +112,7 @@ public struct KairoMenuPill<MenuContent: View>: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoMenuPill") {
     VStack(spacing: SpacingTokens.Stack.regular) {
         KairoMenuPill("Built-in Retina Display", icon: .fullscreen) {

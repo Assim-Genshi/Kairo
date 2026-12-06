@@ -9,9 +9,9 @@ private struct TimelineHorizontalOffsetPreferenceKey: PreferenceKey {
     }
 }
 
-/// Bottom row of the 3-row Editor workspace: transparent multi-track timeline with a pinned
-/// non-scrolling floating pill ruler on top, compact icon-only left headers, vertically &
-/// horizontally scrollable track lanes, and a synced full-height playhead.
+/// Bottom row of the Editor workspace: vertical editing tools column pinned at the top-left,
+/// alongside a pinned non-scrolling floating pill ruler on top, vertically & horizontally
+/// scrollable track lanes, and a synced full-height playhead.
 public struct EditorTimelineView: View {
     private let model: EditorModel
 
@@ -45,7 +45,7 @@ public struct EditorTimelineView: View {
             let viewportWidth = max(
                 240,
                 proxy.size.width
-                    - LayoutTokens.Editor.timelineHeaderWidth
+                    - LayoutTokens.Editor.timelineToolsWidth
                     - headerGap
                     - (outerPadding * 2)
             )
@@ -60,15 +60,12 @@ public struct EditorTimelineView: View {
             let visibleTimelineHeight = max(0, proxy.size.height - outerPadding - rulerTopInset)
 
             ZStack(alignment: .topLeading) {
-                VStack(spacing: 0) {
-                    // Fixed top ruler row (never scrolls vertically; pill stays fixed width on zoom)
-                    HStack(alignment: .center, spacing: headerGap) {
-                        Color.clear
-                            .frame(
-                                width: LayoutTokens.Editor.timelineHeaderWidth,
-                                height: LayoutTokens.Editor.timelineRulerHeight
-                            )
+                HStack(alignment: .top, spacing: headerGap) {
+                    TimelineToolsView(model: model)
+                        .padding(.top, rulerTopInset)
 
+                    VStack(spacing: 0) {
+                        // Fixed top ruler row (never scrolls vertically; pill stays fixed width on zoom)
                         TimelineRulerView(
                             space: space,
                             viewportWidth: viewportWidth,
@@ -76,66 +73,11 @@ public struct EditorTimelineView: View {
                         ) { targetMs in
                             model.seek(toPlaybackMs: targetMs)
                         }
-                    }
-                    .padding(.top, rulerTopInset)
-                    .padding(.bottom, LayoutTokens.Editor.timelineRulerBottomGap)
+                        .padding(.top, rulerTopInset)
+                        .padding(.bottom, LayoutTokens.Editor.timelineRulerBottomGap)
 
-                    // Vertically & horizontally scrollable tracks beneath the fixed ruler
-                    ScrollView(.vertical) {
-                        HStack(alignment: .top, spacing: headerGap) {
-                            // Fixed left icon-only track headers (scroll vertically with tracks)
-                            VStack(spacing: 0) {
-                                TimelineTrackHeaderView(
-                                    style: .clips,
-                                    count: max(1, model.project.timeline.slices.count)
-                                )
-                                TimelineTrackHeaderView(
-                                    style: .zoom,
-                                    count: model.project.timeline.zooms.count
-                                )
-                                TimelineTrackHeaderView(
-                                    style: .mask,
-                                    height: maskTrackHeight,
-                                    count: model.project.timeline.masks.count
-                                )
-
-                                if showsExposures {
-                                    ZStack {
-                                        KairoIconView(
-                                            .triangleAlert,
-                                            size: LayoutTokens.Controls.compactIconSize - SpacingTokens.xs
-                                        )
-                                        .foregroundStyle(ColorTokens.trackWarning)
-                                    }
-                                    .frame(
-                                        width: LayoutTokens.Editor.timelineHeaderWidth,
-                                        height: exposureHeight
-                                    )
-                                    .contentShape(.rect)
-                                    .kairoTooltip(
-                                        "Exposed · \(model.exposures.count)",
-                                        edge: .trailing
-                                    )
-                                    .accessibilityElement(children: .ignore)
-                                    .accessibilityLabel("Exposed, \(model.exposures.count)")
-                                }
-
-                                if showsVoiceOver {
-                                    TimelineTrackHeaderView(
-                                        style: .voiceOver,
-                                        count: model.project.timeline.voiceovers.count
-                                    )
-                                }
-
-                                if showsLayout {
-                                    TimelineTrackHeaderView(
-                                        style: .layout,
-                                        count: model.project.timeline.layouts.count
-                                    )
-                                }
-                            }
-
-                            // Horizontally scrollable track lanes synced to the fixed ruler pill
+                        // Vertically & horizontally scrollable tracks beneath the fixed ruler
+                        ScrollView(.vertical) {
                             ScrollView(.horizontal) {
                                 VStack(spacing: 0) {
                                     TimelineClipsTrackView(model: model, space: space)
@@ -175,8 +117,8 @@ public struct EditorTimelineView: View {
                                     horizontalScrollOffset = offset
                                 }
                             }
+                            .padding(.bottom, rulerTopInset)
                         }
-                        .padding(.bottom, rulerTopInset)
                     }
                 }
                 .padding(.horizontal, outerPadding)
@@ -197,7 +139,7 @@ public struct EditorTimelineView: View {
                 .frame(width: viewportWidth, height: visibleTimelineHeight, alignment: .topLeading)
                 .coordinateSpace(name: "timelineViewport")
                 .offset(
-                    x: outerPadding + LayoutTokens.Editor.timelineHeaderWidth + headerGap,
+                    x: outerPadding + LayoutTokens.Editor.timelineToolsWidth + headerGap,
                     y: rulerTopInset
                 )
             }

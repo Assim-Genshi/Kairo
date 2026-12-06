@@ -24,6 +24,8 @@ public enum LayoutTokens {
         public static let rows: Int = 3
         public static let dotSize: CGFloat = 3
         public static let dotSpacing: CGFloat = 3
+        public static let compactDotSize: CGFloat = 2.5
+        public static let compactDotSpacing: CGFloat = 2.5
         public static let horizontalPadding: CGFloat = SpacingTokens.xs
     }
 
@@ -250,15 +252,21 @@ public enum LayoutTokens {
         public static let sidebarContentWidth: CGFloat = 296
         public static let sidebarTotalWidth: CGFloat =
             sidebarRailWidth
+            + BorderTokens.hairlineBorder
             + sidebarContentWidth
-            + FloatingPanel.panelGap
             + (FloatingPanel.outerPadding * 2)
         public static let railButtonSize: CGFloat = 40
 
         public static let toolbarHeight: CGFloat = 54
         public static let playButtonWidth: CGFloat = 56
         public static let toolbarZoomSliderWidth: CGFloat = 136
-        public static let timelineHeaderWidth: CGFloat = Controls.regularHeight
+        public static let timelineToolsPadding: CGFloat = SpacingTokens.xs
+        public static let timelineToolsSpacing: CGFloat = SpacingTokens.xs
+        public static let timelineToolsWidth: CGFloat = Controls.compactHeight + (timelineToolsPadding * 2)
+        public static let timelineToolsCornerRadius: CGFloat = RadiusTokens.concentricOuter(
+            inner: RadiusTokens.control,
+            padding: timelineToolsPadding
+        )
         public static let timelineRulerHeight: CGFloat = 30
         public static let timelineRulerDotSize: CGFloat = 3
         public static let timelineRulerLabelInset: CGFloat = 24
@@ -290,7 +298,8 @@ public enum LayoutTokens {
         public static let timelineBlockMinWidth: CGFloat = 14
         public static let timelineSeamPillSize: CGFloat = 22
         public static let playheadWidth: CGFloat = 2
-        public static let playheadKnobSize: CGFloat = 12
+        public static let playheadKnobSize: CGFloat = timelineRulerHeight - (SpacingTokens.xs * 2)
+        public static let playheadKnobCornerRadius: CGFloat = RadiusTokens.xs
 
         public static let sliderTrackHeight: CGFloat = 4
         public static let sliderThumbSize: CGFloat = 14

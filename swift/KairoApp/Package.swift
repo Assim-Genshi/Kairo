@@ -8,6 +8,10 @@ let package = Package(
     ],
     products: [
         .library(
+            name: "KairoTokens",
+            targets: ["KairoTokens"]
+        ),
+        .library(
             name: "KairoDesignSystem",
             targets: ["KairoDesignSystem"]
         ),
@@ -27,12 +31,18 @@ let package = Package(
     ],
     targets: [
         .target(
+            name: "KairoTokens",
+            path: "Sources/KairoDesignSystem/Tokens"
+        ),
+        .target(
             name: "KairoDesignSystem",
             dependencies: [
+                "KairoTokens",
                 .product(name: "KubaiIcons", package: "kubai-icons-swift"),
                 .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts"),
             ],
             path: "Sources/KairoDesignSystem",
+            exclude: ["Tokens"],
             resources: [
                 .copy("Resources/Assets"),
             ]

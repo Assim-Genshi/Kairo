@@ -41,7 +41,7 @@ public struct KairoMediaChip<Media: View>: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoMediaChip") {
     @Previewable @State var selected = 0
 

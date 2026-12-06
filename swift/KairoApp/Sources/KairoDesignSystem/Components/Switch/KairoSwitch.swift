@@ -121,7 +121,7 @@ public struct KairoSwitch: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoSwitch") {
     @Previewable @State var micOn = true
     @Previewable @State var cameraOn = false

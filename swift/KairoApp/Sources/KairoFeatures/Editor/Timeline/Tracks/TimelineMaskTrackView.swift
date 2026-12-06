@@ -74,6 +74,15 @@ public struct TimelineMaskTrackView: View {
                     }
                 }
 
+            ForEach(0..<laneCount, id: \.self) { lane in
+                TimelineTrackLaneBackgroundView(
+                    trackAccent: TimelineTrackStyle.mask.accentColor,
+                    width: space.contentWidth,
+                    height: blockHeight
+                )
+                .offset(y: CGFloat(lane) * laneHeight + SpacingTokens.xs)
+            }
+
             if let ghostPlacement {
                 let ghostY = CGFloat(ghostPlacement.lane) * laneHeight + SpacingTokens.xs
                 TimelineGhostBlockView(

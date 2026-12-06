@@ -105,7 +105,7 @@ private enum KairoCanvasDotTileCache {
     }
 }
 
-#if DEBUG
+#if DEBUG && !KAIRO_SKIP_PREVIEWS
 #Preview("KairoCanvasBackground") {
     KairoCanvasBackground()
         .frame(width: 480, height: 320)
