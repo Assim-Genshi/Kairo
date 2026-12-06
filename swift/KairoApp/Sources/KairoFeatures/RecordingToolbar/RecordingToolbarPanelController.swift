@@ -55,6 +55,7 @@ public final class RecordingToolbarPanelController {
             preferencesStore: CapturePreferencesStore(),
             recordingStarter: KairoRecordingStarter(),
             coordinator: coordinator,
+            deferInitialPreflight: true,
             onRecordingFinished: onRecordingFinished
         ) {
             visibilityState.hide()
@@ -102,8 +103,13 @@ public final class RecordingToolbarPanelController {
         if isVisible {
             positionAtBottomCenter()
             panel.orderFrontRegardless()
-            model.refreshTargets(force: true)
-            model.setLiveTargetMonitoringActive(true)
+            // Defer TCC permission & window catalog probes until after the panel is onscreen.
+            Task { @MainActor [weak self] in
+                await Task.yield()
+                guard let self, self.visibilityState.isVisible else { return }
+                self.model.refreshTargets(force: true)
+                self.model.setLiveTargetMonitoringActive(true)
+            }
         } else {
             model.setLiveTargetMonitoringActive(false)
             coordinator.dismissOverlays()
@@ -163,7 +169,7 @@ public final class RecordingToolbarPanelController {
 
     private func positionAtBottomCenter() {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        if let hostingView = panel.contentView {
+        if panel.frame.width <= 0 || panel.frame.height <= 0, let hostingView = panel.contentView {
             let size = hostingView.fittingSize
             if size.width > 0, size.height > 0 {
                 panel.setContentSize(size)

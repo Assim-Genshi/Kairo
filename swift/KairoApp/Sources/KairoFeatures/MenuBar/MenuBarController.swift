@@ -95,13 +95,21 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     private func configureStatusButton() {
         guard let button = statusItem.button else { return }
 
-        if let templateImage = Self.makeStatusBarImage() {
+        button.toolTip = MenuBarOption.statusTitle
+        button.setAccessibilityTitle(MenuBarOption.statusTitle)
+
+        if !KairoIconCatalogLoader.shared.isWarmingAsync, let templateImage = Self.makeStatusBarImage() {
             button.image = templateImage
         } else {
             button.title = MenuBarOption.statusTitle
+            KairoIconCatalogLoader.shared.whenReady { [weak self] in
+                guard let self, let button = self.statusItem.button else { return }
+                if let templateImage = Self.makeStatusBarImage() {
+                    button.title = ""
+                    button.image = templateImage
+                }
+            }
         }
-        button.toolTip = MenuBarOption.statusTitle
-        button.setAccessibilityTitle(MenuBarOption.statusTitle)
     }
 
     private func configureMenu() {

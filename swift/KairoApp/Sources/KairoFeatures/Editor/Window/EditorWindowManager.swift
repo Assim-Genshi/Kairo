@@ -37,28 +37,27 @@ public final class EditorWindowManager {
             return
         }
 
-        do {
-            let controller = try EditorWindowController(
-                packagePath: canonical,
-                isFreshRecording: isFreshRecording,
-                themeModel: themeModel,
-                onSelectProject: { [weak self] editorController, targetPath in
-                    self?.switchProject(in: editorController, to: targetPath)
-                },
-                onOpenLibrary: { [weak self] in
-                    self?.showLibrary()
-                },
-                onClosed: { [weak self] closedPath in
-                    self?.openEditors.removeValue(forKey: closedPath)
-                    self?.libraryController?.refreshIfVisible()
-                }
-            )
-            openEditors[canonical] = controller
-            controller.show()
-            libraryController?.refreshIfVisible()
-        } catch {
-            presentOpenError(error, for: canonical)
-        }
+        let controller = EditorWindowController(
+            packagePath: canonical,
+            isFreshRecording: isFreshRecording,
+            themeModel: themeModel,
+            onSelectProject: { [weak self] editorController, targetPath in
+                self?.switchProject(in: editorController, to: targetPath)
+            },
+            onOpenLibrary: { [weak self] in
+                self?.showLibrary()
+            },
+            onClosed: { [weak self] closedPath in
+                self?.openEditors.removeValue(forKey: closedPath)
+                self?.libraryController?.refreshIfVisible()
+            },
+            onLoadFailed: { [weak self] failedPath, error in
+                self?.presentOpenError(error, for: failedPath)
+            }
+        )
+        openEditors[canonical] = controller
+        controller.show()
+        libraryController?.refreshIfVisible()
     }
 
     public func switchProject(in controller: EditorWindowController, to path: String) {
@@ -71,15 +70,11 @@ public final class EditorWindowManager {
             return
         }
 
-        do {
-            let previousPath = try controller.replaceProject(at: canonical, isFreshRecording: false)
-            openEditors.removeValue(forKey: previousPath)
-            openEditors[canonical] = controller
-            controller.show()
-            libraryController?.refreshIfVisible()
-        } catch {
-            presentOpenError(error, for: canonical)
-        }
+        let previousPath = controller.replaceProject(at: canonical, isFreshRecording: false)
+        openEditors.removeValue(forKey: previousPath)
+        openEditors[canonical] = controller
+        controller.show()
+        libraryController?.refreshIfVisible()
     }
 
     public func openRecordingPanel() {

@@ -80,6 +80,7 @@ public final class RecordingToolbarModel {
         coordinator: CaptureSelectionCoordinator? = nil,
         countdownTickInterval: Duration = .seconds(1),
         clockPollInterval: Duration = .milliseconds(100),
+        deferInitialPreflight: Bool = false,
         onRecordingFinished: ((String) -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
@@ -96,7 +97,9 @@ public final class RecordingToolbarModel {
         restorePreferences()
         bindCoordinator()
         refreshDisplays()
-        isScreenRecordingAuthorized = permissions.preflight(needsMicrophone: false) == .ready
+        if !deferInitialPreflight {
+            isScreenRecordingAuthorized = permissions.preflight(needsMicrophone: false) == .ready
+        }
     }
 
     public var isRecording: Bool {

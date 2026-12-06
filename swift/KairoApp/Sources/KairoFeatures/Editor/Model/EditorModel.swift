@@ -10,7 +10,8 @@ import KairoKit
 @MainActor
 public final class EditorModel {
     public let packagePath: String
-    public let surfaceId: UInt64
+    public private(set) var surfaceId: UInt64
+    public private(set) var isLoadingProject: Bool = false
     @ObservationIgnored public let clipThumbnailLoader: TimelineClipThumbnailLoader
 
     public var project: KairoProject
@@ -58,12 +59,33 @@ public final class EditorModel {
     public private(set) var exportState: EditorExportState = .idle
     public private(set) var exportEstimate: ExportEstimateDto?
 
-    @ObservationIgnored private let handle: EditorHandle
+    @ObservationIgnored private var handle: EditorHandle?
+    @ObservationIgnored private var openTask: Task<Void, Never>?
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var statusDismissTask: Task<Void, Never>?
+    @ObservationIgnored private var isShutDown: Bool = false
     @ObservationIgnored private var copyOnExportFinish: Bool = false
     @ObservationIgnored private var lastExportStartedAt: Date = Date()
     @ObservationIgnored private var lastExportOutputPath: String = ""
+
+    private struct LoadedEditorSnapshot: @unchecked Sendable {
+        let handle: EditorHandle
+        let surfaceId: UInt64
+        let project: KairoProject
+        let recording: KairoRecordingSummary
+        let durationMs: Double
+        let playheadMs: Double
+        let canUndo: Bool
+        let canRedo: Bool
+        let timeMapLinks: [TimeMapLinkDto]
+        let outputAspectRatio: CGFloat
+        let captionLines: [CaptionLineDto]
+        let typingRanges: [TypingRangeDto]
+        let trackPeaks: TrackPeaksDto
+        let presets: [PresetDto]
+        let whisperModels: [WhisperModelDto]
+        let exportEstimate: ExportEstimateDto?
+    }
 
     public init(packagePath: String, isFreshRecording: Bool = false) throws {
         let handle = try EditorHandle.open(packagePath: packagePath)
@@ -73,6 +95,7 @@ public final class EditorModel {
         self.packagePath = packagePath
         self.handle = handle
         self.surfaceId = handle.surfaceId()
+        self.isLoadingProject = false
         self.project = project
         self.recording = recording
         self.clipThumbnailLoader = TimelineClipThumbnailLoader(
@@ -103,6 +126,161 @@ public final class EditorModel {
         startTickLoop()
     }
 
+    /// Creates an editor model immediately from lightweight on-disk metadata and stored `preview.jpg`,
+    /// then opens the Rust engine, decoders, and Metal pipeline off the main thread so the Editor window
+    /// presents without blocking the UI.
+    public init(
+        openingAsync packagePath: String,
+        isFreshRecording: Bool = false,
+        onLoadFailed: (@MainActor (Error) -> Void)? = nil
+    ) {
+        let fallbackName = URL(fileURLWithPath: packagePath)
+            .deletingPathExtension()
+            .lastPathComponent
+        let initialProject = Self.loadLightweightProject(packagePath: packagePath)
+            ?? KairoProject(name: fallbackName.isEmpty ? "Untitled" : fallbackName)
+        let initialMeta = Self.loadLightweightRecordingMeta(packagePath: packagePath)
+            ?? KairoRecordingMeta()
+        let storedPreview = Self.loadStoredPreviewThumbnail(packagePath: packagePath)
+
+        self.packagePath = packagePath
+        self.handle = nil
+        self.surfaceId = 0
+        self.isLoadingProject = true
+        self.project = initialProject
+        self.recording = KairoRecordingSummary(
+            meta: initialMeta,
+            transcript: [],
+            hasMouse: false,
+            keyCount: 0
+        )
+        self.clipThumbnailLoader = TimelineClipThumbnailLoader(
+            packagePath: packagePath,
+            screenFile: initialMeta.screen.file.isEmpty ? "screen.mov" : initialMeta.screen.file,
+            screenOffsetMs: initialMeta.screen.offsetMs
+        )
+        self.isFreshRecording = isFreshRecording
+        self.durationMs = max(1, initialMeta.durationMs)
+        self.outputAspectRatio = Self.initialAspectRatio(
+            project: initialProject,
+            meta: initialMeta,
+            preview: storedPreview
+        )
+        self.previewThumbnail = storedPreview
+
+        startAsyncOpen(onLoadFailed: onLoadFailed)
+    }
+
+    private func startAsyncOpen(onLoadFailed: (@MainActor (Error) -> Void)?) {
+        let path = packagePath
+        openTask?.cancel()
+        openTask = Task.detached(priority: .userInitiated) { [weak self] in
+            do {
+                let handle = try EditorHandle.open(packagePath: path)
+                if Task.isCancelled {
+                    handle.pause()
+                    return
+                }
+                let project = try handle.loadProject()
+                let recording = try handle.loadRecordingSummary()
+                let snapshot = LoadedEditorSnapshot(
+                    handle: handle,
+                    surfaceId: handle.surfaceId(),
+                    project: project,
+                    recording: recording,
+                    durationMs: max(1, handle.durationMs()),
+                    playheadMs: handle.playheadMs(),
+                    canUndo: handle.canUndo(),
+                    canRedo: handle.canRedo(),
+                    timeMapLinks: handle.timeMapLinks(),
+                    outputAspectRatio: Self.safeAspect(handle.outputAspect()),
+                    captionLines: handle.captionLines(),
+                    typingRanges: handle.typingRanges(),
+                    trackPeaks: handle.trackPeaks(),
+                    presets: KairoClient.presets(),
+                    whisperModels: KairoClient.whisperModels(),
+                    exportEstimate: try? handle.estimateExport(project.export)
+                )
+                await MainActor.run { [weak self] in
+                    guard let self, !self.isShutDown, !Task.isCancelled else {
+                        snapshot.handle.pause()
+                        return
+                    }
+                    self.applyLoadedSnapshot(snapshot)
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                await MainActor.run { [weak self] in
+                    guard let self, !self.isShutDown, !Task.isCancelled else { return }
+                    self.isLoadingProject = false
+                    self.openTask = nil
+                    onLoadFailed?(error)
+                }
+            }
+        }
+    }
+
+    private func applyLoadedSnapshot(_ snapshot: LoadedEditorSnapshot) {
+        handle = snapshot.handle
+        surfaceId = snapshot.surfaceId
+        project = snapshot.project
+        recording = snapshot.recording
+        durationMs = snapshot.durationMs
+        playheadMs = snapshot.playheadMs
+        canUndo = snapshot.canUndo
+        canRedo = snapshot.canRedo
+        timeMapLinks = snapshot.timeMapLinks
+        outputAspectRatio = snapshot.outputAspectRatio
+        captionLines = snapshot.captionLines
+        typingRanges = snapshot.typingRanges
+        trackPeaks = snapshot.trackPeaks
+        presets = snapshot.presets
+        whisperModels = snapshot.whisperModels
+        exportEstimate = snapshot.exportEstimate
+        isLoadingProject = false
+        openTask = nil
+        bumpRender()
+
+        EditorWallpaperCatalog.shared.ensureLoaded()
+        if previewThumbnail == nil {
+            loadFallbackPreviewThumbnail()
+        }
+        startTickLoop()
+    }
+
+    private static func loadLightweightProject(packagePath: String) -> KairoProject? {
+        let url = URL(fileURLWithPath: packagePath, isDirectory: true)
+            .appendingPathComponent("project.json")
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
+        return try? JSONDecoder().decode(KairoProject.self, from: data)
+    }
+
+    private static func loadLightweightRecordingMeta(packagePath: String) -> KairoRecordingMeta? {
+        let url = URL(fileURLWithPath: packagePath, isDirectory: true)
+            .appendingPathComponent("recording", isDirectory: true)
+            .appendingPathComponent("meta.json")
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
+        return try? JSONDecoder().decode(KairoRecordingMeta.self, from: data)
+    }
+
+    private static func initialAspectRatio(
+        project: KairoProject,
+        meta: KairoRecordingMeta,
+        preview: NSImage?
+    ) -> CGFloat {
+        if let ratio = project.style.aspect.numericRatio {
+            return safeAspect(Float(ratio))
+        }
+        if let preview, preview.size.height > 0 {
+            return safeAspect(Float(preview.size.width / preview.size.height))
+        }
+        if meta.screen.width > 0, meta.screen.height > 0 {
+            return safeAspect(Float(meta.screen.width) / Float(meta.screen.height))
+        }
+        return 16.0 / 9.0
+    }
+
     public func markLivePreviewRendered() {
         if !hasRenderedLivePreview {
             hasRenderedLivePreview = true
@@ -131,12 +309,16 @@ public final class EditorModel {
     }
 
     public func shutdown() {
+        isShutDown = true
+        openTask?.cancel()
+        openTask = nil
         tickTask?.cancel()
         tickTask = nil
         statusDismissTask?.cancel()
         statusDismissTask = nil
         let thumbnailLoader = clipThumbnailLoader
         Task { await thumbnailLoader.cancelAll() }
+        guard let handle else { return }
         if isRecordingVoiceOver {
             handle.stopVoiceover()
             isRecordingVoiceOver = false
@@ -149,7 +331,7 @@ public final class EditorModel {
     /// Reads the live Rust playhead directly for 60fps `CADisplayLink` Metal rendering
     /// without triggering SwiftUI observation invalidation.
     public func livePlayheadMs() -> Double {
-        handle.playheadMs()
+        handle?.playheadMs() ?? playheadMs
     }
 
     public var windowTitle: String {
@@ -201,6 +383,7 @@ public final class EditorModel {
         rebuildAudio: Bool = true,
         _ transform: (inout KairoProject) -> Void
     ) {
+        guard let handle else { return }
         var draft = project
         transform(&draft)
         guard draft != project else { return }
@@ -215,12 +398,13 @@ public final class EditorModel {
 
     /// Rebuilds the mixed audio buffer after deferred timeline or audio drags complete.
     public func flushAudioRebuild() {
-        handle.flushAudioRebuild()
+        handle?.flushAudioRebuild()
     }
 
     /// Materializes the implicit full-recording slice before trimming an un-split project.
     @discardableResult
     public func ensureSlicesMaterialized() -> Bool {
+        guard let handle else { return false }
         let created = handle.ensureSlices()
         if created {
             reloadProjectFromCore()
@@ -231,6 +415,7 @@ public final class EditorModel {
     // MARK: - Transport & History
 
     public func togglePlay() {
+        guard let handle else { return }
         handle.togglePlay()
         isPlaying = !isPlaying
         playheadMs = handle.playheadMs()
@@ -238,12 +423,14 @@ public final class EditorModel {
     }
 
     public func play() {
+        guard let handle else { return }
         handle.play()
         isPlaying = true
         bumpRender()
     }
 
     public func pause() {
+        guard let handle else { return }
         handle.pause()
         isPlaying = false
         playheadMs = handle.playheadMs()
@@ -251,6 +438,7 @@ public final class EditorModel {
     }
 
     public func seek(toPlaybackMs ms: Double) {
+        guard let handle else { return }
         let clamped = min(max(ms, 0), max(durationMs, 0))
         handle.seekMs(ms: clamped)
         playheadMs = clamped
@@ -258,6 +446,7 @@ public final class EditorModel {
     }
 
     public func stepFrame(delta: Int) {
+        guard handle != nil else { return }
         let fps = max(15.0, recording.meta.screen.fps)
         let frameMs = 1000.0 / fps
         pause()
@@ -265,23 +454,25 @@ public final class EditorModel {
     }
 
     public func toggleLoop() {
+        guard let handle else { return }
         isLooping.toggle()
         handle.setLooping(looping: isLooping)
     }
 
     public func undo() {
-        guard canUndo else { return }
+        guard let handle, canUndo else { return }
         handle.undo()
         reloadProjectFromCore()
     }
 
     public func redo() {
-        guard canRedo else { return }
+        guard let handle, canRedo else { return }
         handle.redo()
         reloadProjectFromCore()
     }
 
     public func saveNow() {
+        guard let handle else { return }
         handle.saveNow()
         postStatus("Saved")
     }
@@ -289,12 +480,14 @@ public final class EditorModel {
     // MARK: - Timeline Actions
 
     public func splitAtPlayhead() {
+        guard let handle else { return }
         handle.splitAtPlayhead()
         reloadProjectFromCore()
         postStatus("Split clip at \(EditorTimecodeFormatter.timecode(ms: playheadMs))")
     }
 
     public func addZoomAtPlayhead() {
+        guard let handle else { return }
         let newID = handle.addZoomAtPlayhead()
         reloadProjectFromCore()
         selection = .zoom(newID)
@@ -329,6 +522,7 @@ public final class EditorModel {
     }
 
     public func addMaskAtPlayhead() {
+        guard let handle else { return }
         let newID = handle.addMaskAtPlayhead()
         reloadProjectFromCore()
         selection = .mask(newID)
@@ -357,7 +551,7 @@ public final class EditorModel {
     }
 
     public func addLayoutAtPlayhead() {
-        guard recording.hasCamera else { return }
+        guard let handle, recording.hasCamera else { return }
         let newID = handle.addLayoutAtPlayhead()
         reloadProjectFromCore()
         selection = .layout(newID)
@@ -377,6 +571,7 @@ public final class EditorModel {
         case .voiceOver(let id):
             deleteVoiceOver(id: id)
         case .slice, .zoom, .mask, .layout:
+            guard let handle else { return }
             handle.deleteSelection(selection: selection.ffiSelection)
             selection = .none
             reloadProjectFromCore()
@@ -409,6 +604,7 @@ public final class EditorModel {
     }
 
     public func cutExposure(_ exposure: ExposureDto) {
+        guard let handle else { return }
         let didCut = handle.cutExposure(
             maskId: exposure.maskId,
             startSourceMs: exposure.startSourceMs,
@@ -421,17 +617,20 @@ public final class EditorModel {
     }
 
     public func pickZoomTarget(zoomID: UInt64, normX: Double, normY: Double) {
+        guard let handle else { return }
         handle.pickZoomTarget(zoomId: zoomID, normX: normX, normY: normY)
         reloadProjectFromCore()
     }
 
     public func regenerateAutoZooms() {
+        guard let handle else { return }
         let count = handle.regenerateAutoZooms()
         reloadProjectFromCore()
         postStatus(count == 1 ? "Generated 1 auto-zoom" : "Generated \(count) auto-zooms")
     }
 
     public func speedUpTyping(speed: Double) {
+        guard let handle else { return }
         let count = handle.speedUpTyping(speed: speed)
         reloadProjectFromCore()
         if count > 0 {
@@ -444,12 +643,14 @@ public final class EditorModel {
     // MARK: - Captions & Voice-Over
 
     public func startTranscription(engine: TranscriptionEngineDto) {
+        guard let handle else { return }
         handle.startTranscription(engine: engine)
         isTranscribing = true
         postStatus("Transcribing audio…")
     }
 
     public func editCaptionLine(index: UInt32, newText: String) {
+        guard let handle else { return }
         do {
             try handle.editCaptionLine(lineIndex: index, newText: newText)
             captionLines = handle.captionLines()
@@ -460,6 +661,7 @@ public final class EditorModel {
     }
 
     public func toggleVoiceOverRecording() {
+        guard let handle else { return }
         if isRecordingVoiceOver {
             handle.stopVoiceover()
             isRecordingVoiceOver = false
@@ -479,6 +681,7 @@ public final class EditorModel {
     // MARK: - Asset Imports
 
     public func importImageBackground(from url: URL) {
+        guard let handle else { return }
         do {
             let relative = try handle.importAsset(sourcePath: url.path, stem: "background")
             mutateProject { draft in
@@ -501,6 +704,7 @@ public final class EditorModel {
     }
 
     public func importBackgroundMusic(from url: URL) {
+        guard let handle else { return }
         do {
             let relative = try handle.importAsset(sourcePath: url.path, stem: "music")
             mutateProject { draft in
@@ -519,6 +723,7 @@ public final class EditorModel {
     }
 
     public func applyPreset(named name: String) {
+        guard let handle else { return }
         do {
             try handle.applyPreset(name: name)
             reloadProjectFromCore()
@@ -563,10 +768,12 @@ public final class EditorModel {
     // MARK: - Export
 
     public func refreshExportEstimate(for settings: KairoExportSettings? = nil) {
+        guard let handle else { return }
         exportEstimate = try? handle.estimateExport(settings ?? project.export)
     }
 
     public func startExport(settings: KairoExportSettings? = nil, outputPath: String? = nil, copyWhenDone: Bool = false) {
+        guard let handle else { return }
         let resolved = settings ?? project.export
         if resolved != project.export {
             mutateProject(coalesce: false, rebuildAudio: false) { draft in
@@ -587,12 +794,13 @@ public final class EditorModel {
     }
 
     public func quickExportAndCopy() {
+        guard handle != nil else { return }
         startExport(settings: project.export, outputPath: nil, copyWhenDone: true)
         showExportSheet = true
     }
 
     public func cancelExport() {
-        handle.cancelExport()
+        handle?.cancelExport()
         copyOnExportFinish = false
         exportState = .idle
         postStatus("Export canceled")
@@ -617,11 +825,11 @@ public final class EditorModel {
     // MARK: - Coordinate Bridges
 
     public func previewToRecording(normX: Double, normY: Double) -> KairoVec2? {
-        handle.previewToRecording(normX: normX, normY: normY).map(KairoVec2.init(dto:))
+        handle?.previewToRecording(normX: normX, normY: normY).map(KairoVec2.init(dto:))
     }
 
     public func recordingToPreview(_ rect: KairoRect) -> KairoRect? {
-        handle.recordingToPreview(rect: rect.asRectDto).map(KairoRect.init(dto:))
+        handle?.recordingToPreview(rect: rect.asRectDto).map(KairoRect.init(dto:))
     }
 
     // MARK: - Internal Synchronization
@@ -639,6 +847,7 @@ public final class EditorModel {
     }
 
     private func reloadProjectFromCore() {
+        guard let handle else { return }
         if let reloaded = try? handle.loadProject(), reloaded != project {
             project = reloaded
         }
@@ -647,6 +856,7 @@ public final class EditorModel {
     }
 
     private func syncPostMutationMetadata() {
+        guard let handle else { return }
         timeMapLinks = handle.timeMapLinks()
         durationMs = max(1, handle.durationMs())
         playheadMs = min(handle.playheadMs(), durationMs)
@@ -692,6 +902,7 @@ public final class EditorModel {
     }
 
     private func applyTick() {
+        guard let handle else { return }
         let tick = handle.tick()
 
         if abs(playheadMs - tick.playheadMs) > 0.5 {
@@ -778,7 +989,7 @@ public final class EditorModel {
         }
     }
 
-    private static func safeAspect(_ raw: Float) -> CGFloat {
+    private nonisolated static func safeAspect(_ raw: Float) -> CGFloat {
         guard raw.isFinite, raw > 0.1, raw < 10.0 else { return 16.0 / 9.0 }
         return CGFloat(raw)
     }

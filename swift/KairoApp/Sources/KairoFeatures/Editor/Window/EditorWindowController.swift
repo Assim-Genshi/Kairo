@@ -12,6 +12,7 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let session: EditorWindowSession
     private let onClosed: (String) -> Void
+    private let onLoadFailed: (String, Error) -> Void
 
     public init(
         packagePath: String,
@@ -19,13 +20,22 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         themeModel: ThemeSettingsModel,
         onSelectProject: @escaping (EditorWindowController, String) -> Void = { _, _ in },
         onOpenLibrary: @escaping () -> Void,
-        onClosed: @escaping (String) -> Void
-    ) throws {
-        let model = try EditorModel(packagePath: packagePath, isFreshRecording: isFreshRecording)
+        onClosed: @escaping (String) -> Void,
+        onLoadFailed: @escaping (String, Error) -> Void = { _, _ in }
+    ) {
+        weak var controllerRef: EditorWindowController?
+        let model = EditorModel(
+            openingAsync: packagePath,
+            isFreshRecording: isFreshRecording,
+            onLoadFailed: { error in
+                controllerRef?.handleAsyncLoadFailure(error, for: packagePath)
+            }
+        )
         let session = EditorWindowSession(model: model)
         self.packagePath = packagePath
         self.session = session
         self.onClosed = onClosed
+        self.onLoadFailed = onLoadFailed
 
         let rect = NSRect(
             x: 0,
@@ -55,6 +65,7 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         self.window = window
 
         super.init()
+        controllerRef = self
 
         window.delegate = self
 
@@ -81,18 +92,30 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
 
     /// Replaces the currently loaded project inside this editor window and returns the previous canonical path.
     @discardableResult
-    public func replaceProject(at newPath: String, isFreshRecording: Bool = false) throws -> String {
+    public func replaceProject(at newPath: String, isFreshRecording: Bool = false) -> String {
         let canonical = URL(fileURLWithPath: newPath).standardizedFileURL.path
-        let newModel = try EditorModel(packagePath: canonical, isFreshRecording: isFreshRecording)
         let previousPath = packagePath
         let previousModel = session.model
 
         previousModel.shutdown()
+        let newModel = EditorModel(
+            openingAsync: canonical,
+            isFreshRecording: isFreshRecording,
+            onLoadFailed: { [weak self] error in
+                self?.handleAsyncLoadFailure(error, for: canonical)
+            }
+        )
         packagePath = canonical
         session.model = newModel
         window.title = newModel.windowTitle
         Lights.refresh(window)
         return previousPath
+    }
+
+    private func handleAsyncLoadFailure(_ error: Error, for failedPath: String) {
+        guard packagePath == failedPath else { return }
+        window.close()
+        onLoadFailed(failedPath, error)
     }
 
     public func windowWillEnterFullScreen(_ notification: Notification) {
@@ -132,7 +155,7 @@ private struct EditorWorkspaceRootView: View {
             onSelectProject: onSelectProject,
             onOpenLibrary: onOpenLibrary
         )
-        .id(session.model.surfaceId)
+        .id(ObjectIdentifier(session.model))
         .ignoresSafeArea(.container, edges: .top)
         .kairoTranslucent(themeModel.isTranslucent)
         .kairoIconVariant(themeModel.iconVariant)

@@ -2,6 +2,10 @@ import KubaiIcons
 import SwiftUI
 
 /// Renders a native Kubai Line Icon tinted by the active `foregroundStyle`.
+///
+/// Uses `KairoIconCache` to serve cached template bitmaps instead of recreating
+/// `TimelineView` + `Canvas` per icon render, and preserves exact layout bounds while
+/// `KairoIconCatalogLoader` decodes the vector catalog asynchronously on startup.
 public struct KairoIconView: View {
     public let icon: KairoIcon
     public let size: CGFloat
@@ -9,6 +13,7 @@ public struct KairoIconView: View {
     public let variant: KubaiLineVariant?
 
     @Environment(\.kairoIconVariant) private var environmentVariant
+    private let catalogLoader = KairoIconCatalogLoader.shared
 
     public init(
         _ icon: KairoIcon,
@@ -27,38 +32,35 @@ public struct KairoIconView: View {
     }
 
     public var body: some View {
-        Rectangle()
-            .fill(.foreground)
-            .frame(width: size, height: size)
-            .mask {
-                iconMask
+        Group {
+            if catalogLoader.isWarmingAsync {
+                Color.clear
+            } else if let cached = KairoIconCache.shared.image(
+                for: icon,
+                size: size,
+                strokeWidth: strokeWidth,
+                variant: resolvedVariant
+            ) {
+                Image(nsImage: cached)
+                    .renderingMode(.template)
+                    .resizable()
+                    .interpolation(.high)
+            } else {
+                Rectangle()
+                    .fill(.foreground)
+                    .mask {
+                        KubaiLineIcon(
+                            icon,
+                            progress: 0,
+                            size: size,
+                            strokeWidth: strokeWidth,
+                            variant: resolvedVariant,
+                            color: .black
+                        )
+                    }
             }
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var iconMask: some View {
-        switch resolvedVariant {
-        case .outline, .fill:
-            KubaiLineIcon(
-                icon,
-                progress: 0,
-                size: size,
-                strokeWidth: strokeWidth,
-                variant: resolvedVariant,
-                color: .black
-            )
-        case .lineDuo, .solidTint:
-            KubaiLineIcon(
-                icon,
-                progress: 0,
-                size: size,
-                strokeWidth: strokeWidth,
-                variant: resolvedVariant,
-                color: .white,
-                background: .black
-            )
-            .luminanceToAlpha()
         }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import KairoDesignSystem
 import KairoFeatures
 
 /// Launches Kairo into the floating bottom recording toolbar panel,
@@ -15,6 +16,10 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
     private let globalShortcutCoordinator = KairoGlobalShortcutCoordinator()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Begin decoding KubaiIcons' 5 MB vector catalog off the main thread immediately
+        // so the floating recording toolbar appears without waiting on JSON decompression.
+        KairoIconCatalogLoader.shared.prepareAsync()
+
         NSApp.setActivationPolicy(.regular)
         KairoShortcuts.migrateLegacyANSIDefaultsIfNeeded()
         themeModel.applyTheme()
@@ -35,7 +40,6 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
                 self?.editorManager?.openProject(at: savedPath, isFreshRecording: true)
             }
         )
-        settingsController = SettingsPanelController(themeModel: themeModel)
         KairoCommandDispatcher.shared.registerAppTarget(
             KairoAppCommandTarget(
                 toggleToolbar: { [weak self] in
@@ -99,7 +103,12 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func openSettings() {
-        settingsController?.show()
+        let controller = settingsController ?? {
+            let created = SettingsPanelController(themeModel: themeModel)
+            settingsController = created
+            return created
+        }()
+        controller.show()
     }
 
     func openLibrary() {

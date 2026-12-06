@@ -22,18 +22,23 @@ public struct EditorPreviewPaneView: View {
 
                 ZStack {
                     ZStack {
-                        KairoMetalView(
-                            source: .editor(surfaceId: model.surfaceId, playbackMs: model.playheadMs),
-                            isPlaying: model.isPlaying,
-                            revision: model.renderRevision,
-                            playheadProvider: { [weak model] in
-                                model?.livePlayheadMs() ?? 0
-                            },
-                            onFirstFrameRendered: { [weak model] in
-                                model?.markLivePreviewRendered()
-                            }
-                        )
-                        .frame(width: fitted.width, height: fitted.height)
+                        if model.surfaceId != 0 {
+                            KairoMetalView(
+                                source: .editor(surfaceId: model.surfaceId, playbackMs: model.playheadMs),
+                                isPlaying: model.isPlaying,
+                                revision: model.renderRevision,
+                                playheadProvider: { [weak model] in
+                                    model?.livePlayheadMs() ?? 0
+                                },
+                                onFirstFrameRendered: { [weak model] in
+                                    model?.markLivePreviewRendered()
+                                }
+                            )
+                            .frame(width: fitted.width, height: fitted.height)
+                        } else {
+                            ColorTokens.editorStageBackground
+                                .frame(width: fitted.width, height: fitted.height)
+                        }
 
                         if !model.hasRenderedLivePreview, let thumbnail = model.previewThumbnail {
                             Image(nsImage: thumbnail)
@@ -70,7 +75,7 @@ public struct EditorPreviewPaneView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .top) {
-            if let message = model.statusMessage {
+            if let message = model.statusMessage ?? (model.isLoadingProject ? "Loading project…" : nil) {
                 KairoHintPill(message, icon: .sparkles, tone: .neutral)
                     .padding(.top, SpacingTokens.md)
                     .transition(.opacity.combined(with: .move(edge: .top)))
