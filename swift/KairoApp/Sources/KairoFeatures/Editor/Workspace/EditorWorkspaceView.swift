@@ -59,6 +59,9 @@ public struct EditorWorkspaceView: View {
         .sheet(isPresented: $model.showExportSheet) {
             EditorExportSheetView(model: model)
         }
+        .sheet(isPresented: $model.isCropMode) {
+            EditorCropSheetView(model: model)
+        }
         .background {
             keyboardShortcutBridges
         }

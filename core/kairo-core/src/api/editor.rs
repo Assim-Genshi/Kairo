@@ -526,12 +526,12 @@ impl EditorHandle {
     }
 
     pub fn preview_to_recording(&self, norm_x: f64, norm_y: f64) -> Option<Point2D> {
-        let ed = self.session.lock().unwrap_or_else(|e| e.into_inner());
+        let mut ed = self.session.lock().unwrap_or_else(|e| e.into_inner());
         ed.preview_to_recording(norm_x, norm_y).map(|p| Point2D { x: p.x, y: p.y })
     }
 
     pub fn recording_to_preview(&self, rect: RectDto) -> Option<RectDto> {
-        let ed = self.session.lock().unwrap_or_else(|e| e.into_inner());
+        let mut ed = self.session.lock().unwrap_or_else(|e| e.into_inner());
         ed.recording_to_preview(Rect::new(rect.x, rect.y, rect.width, rect.height))
             .map(|r| RectDto { x: r.x, y: r.y, width: r.w, height: r.h })
     }

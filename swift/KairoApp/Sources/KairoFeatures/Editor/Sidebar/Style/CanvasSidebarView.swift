@@ -243,12 +243,12 @@ public struct CanvasSidebarView: View {
 
             HStack(spacing: SpacingTokens.xs) {
                 KairoButton(
-                    model.isCropMode ? "Done Cropping" : "Crop Screen",
+                    "Crop Screen",
                     icon: .crop,
-                    variant: model.isCropMode ? .primary : .secondary,
+                    variant: .secondary,
                     size: .compact
                 ) {
-                    model.isCropMode.toggle()
+                    model.isCropMode = true
                 }
 
                 if !style.crop.isFullUnit {

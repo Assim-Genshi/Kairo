@@ -60,9 +60,7 @@ public struct EditorPreviewPaneView: View {
                         y: ShadowTokens.toolbarOffsetY
                     )
 
-                    if model.isCropMode {
-                        PreviewCropOverlayView(model: model, stageSize: fitted)
-                    } else if let selectedMask = model.selectedMask {
+                    if let selectedMask = model.selectedMask {
                         PreviewMaskOverlayView(model: model, mask: selectedMask, stageSize: fitted)
                     } else if let selectedZoom = model.selectedZoom, selectedZoom.mode.kind == .manual {
                         PreviewZoomTargetOverlayView(model: model, zoom: selectedZoom, stageSize: fitted)

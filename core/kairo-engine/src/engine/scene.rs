@@ -317,6 +317,14 @@ impl Scene {
         (Rect::from_min_size(min, body.size() * v[0]).scale_about_origin(k), v[0])
     }
 
+    /// Live window rect and base output size at `playback_ms` (`k = 1.0`),
+    /// matching `frame(playback_ms, height)` normalized ratios without requiring a GPU draw.
+    pub fn window_rect_at(&mut self, playback_ms: f64) -> (Rect, Vec2) {
+        let f = self.frame_index(playback_ms);
+        let (window, _) = self.window_rect(f, 1.0);
+        (window, self.sizes.output)
+    }
+
     /// Map an output-pixel point back to screen-video pixels given the window rect.
     pub fn output_to_screen(&self, p: Vec2, window: Rect) -> Vec2 {
         let s = &self.sizes;

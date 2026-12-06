@@ -150,11 +150,7 @@ public final class AreaSelectionModel {
     }
 
     static func corner(near point: CGPoint, in rect: CGRect) -> AreaCorner? {
-        let hitRadius = LayoutTokens.Picker.cornerHitRadius
-        return AreaCorner.allCases.first { corner in
-            let c = corner.point(in: rect)
-            return hypot(c.x - point.x, c.y - point.y) <= hitRadius
-        }
+        KairoSelectionHandleCorner.near(point, in: rect)
     }
 
     private static func clamp(_ point: CGPoint, to bounds: CGSize) -> CGPoint {

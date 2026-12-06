@@ -321,6 +321,11 @@ public enum LayoutTokens {
         public static let springCurveHeight: CGFloat = 58
         public static let anchorGridButtonSize: CGFloat = 26
         public static let exportSheetWidth: CGFloat = 490
-        public static let cropHandleSize: CGFloat = 10
+        public static let cropSheetWidth: CGFloat = 760
+        public static let cropCanvasHeight: CGFloat = 440
+        public static let cropPreviewFrameMaxDimension: CGFloat = 1440
+        public static let cropMinNormalizedExtent: Double = 0.08
+        public static let maskMinNormalizedExtent: Double = 0.04
+        public static let cropHandleSize: CGFloat = Picker.cornerHandleSize
     }
 }

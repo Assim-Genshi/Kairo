@@ -683,21 +683,33 @@ impl EditorSession {
     }
 
     /// Map normalized preview coordinates `(0..1, 0..1)` into normalized recording coordinates `(0..1, 0..1)`.
-    pub fn preview_to_recording(&self, norm_x: f64, norm_y: f64) -> Option<Vec2> {
-        let f = self.preview.last_frame.as_ref()?;
-        let out = v2(norm_x * f.size.x, norm_y * f.size.y);
-        let p = self.preview.scene.output_to_screen(out, f.window.rect);
+    pub fn preview_to_recording(&mut self, norm_x: f64, norm_y: f64) -> Option<Vec2> {
         let rec = self.preview.scene.sizes.recording;
+        if rec.x <= 0.0 || rec.y <= 0.0 {
+            return None;
+        }
+        let (window, size) = self.preview.scene.window_rect_at(self.playhead_now());
+        if size.x <= 0.0 || size.y <= 0.0 {
+            return None;
+        }
+        let out = v2(norm_x * size.x, norm_y * size.y);
+        let p = self.preview.scene.output_to_screen(out, window);
         Some(v2((p.x / rec.x).clamp(0.0, 1.0), (p.y / rec.y).clamp(0.0, 1.0)))
     }
 
     /// Map normalized recording rect `(0..1)` into normalized preview rect `(0..1)`.
-    pub fn recording_to_preview(&self, r: Rect) -> Option<Rect> {
-        let f = self.preview.last_frame.as_ref()?;
+    pub fn recording_to_preview(&mut self, r: Rect) -> Option<Rect> {
         let rec = self.preview.scene.sizes.recording;
+        if rec.x <= 0.0 || rec.y <= 0.0 {
+            return None;
+        }
+        let (window, size) = self.preview.scene.window_rect_at(self.playhead_now());
+        if size.x <= 0.0 || size.y <= 0.0 {
+            return None;
+        }
         let map = |x: f64, y: f64| {
-            let o = self.preview.scene.screen_to_output(v2(x * rec.x, y * rec.y), f.window.rect);
-            v2(o.x / f.size.x, o.y / f.size.y)
+            let o = self.preview.scene.screen_to_output(v2(x * rec.x, y * rec.y), window);
+            v2(o.x / size.x, o.y / size.y)
         };
         Some(Rect::from_points(map(r.x, r.y), map(r.x + r.w, r.y + r.h)))
     }

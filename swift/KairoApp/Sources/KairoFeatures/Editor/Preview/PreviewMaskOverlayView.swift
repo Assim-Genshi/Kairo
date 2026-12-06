@@ -3,13 +3,11 @@ import KairoDesignSystem
 import KairoKit
 
 /// Direct on-canvas overlay for repositioning and resizing the currently selected privacy mask.
+/// Uses the shared `KairoSelectionBoxView` and tracks live zoomed/padded preview geometry at 60fps.
 public struct PreviewMaskOverlayView: View {
     private let model: EditorModel
     private let mask: KairoMask
     private let stageSize: CGSize
-
-    @State private var dragStartRect: KairoRect?
-    @State private var dragStartRecPoint: KairoVec2?
 
     public init(model: EditorModel, mask: KairoMask, stageSize: CGSize) {
         self.model = model
@@ -17,153 +15,87 @@ public struct PreviewMaskOverlayView: View {
         self.stageSize = stageSize
     }
 
-    private enum Corner: CaseIterable {
-        case topLeft, topRight, bottomLeft, bottomRight
-
-        var cursor: KairoCursor {
-            switch self {
-            case .topLeft, .bottomRight: return .resizeNorthWestSouthEast
-            case .topRight, .bottomLeft: return .resizeNorthEastSouthWest
-            }
-        }
-    }
-
     public var body: some View {
-        if let previewRect = model.recordingToPreview(mask.rect),
-           stageSize.width > 1,
-           stageSize.height > 1
-        {
-            let rect = CGRect(
-                x: previewRect.x * stageSize.width,
-                y: previewRect.y * stageSize.height,
-                width: max(16, previewRect.w * stageSize.width),
-                height: max(16, previewRect.h * stageSize.height)
-            )
-            let handleSize = LayoutTokens.Editor.cropHandleSize
+        // Observe live editor geometry inputs so scrubbing, zooming, padding, aspect, and crop
+        // immediately reposition the mask box without waiting for a stale cached frame.
+        let _ = model.playheadMs
+        let _ = model.renderRevision
+        let _ = model.project.style
+        let _ = mask.rect
 
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: RadiusTokens.xs, style: .continuous)
-                    .fill(ColorTokens.trackMask.opacity(0.12))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: RadiusTokens.xs, style: .continuous)
-                            .strokeBorder(ColorTokens.trackMask, lineWidth: 1.5)
+        TimelineView(.animation(paused: !model.isPlaying)) { _ in
+            if stageSize.width > 1,
+               stageSize.height > 1,
+               let previewRect = model.recordingToPreview(mask.rect)
+            {
+                let maskStageRect = stageRect(from: previewRect)
+                let screenStageRect = model.recordingToPreview(model.project.style.crop)
+                    .map { stageRect(from: $0) }
+                let minWidth = max(
+                    LayoutTokens.Picker.minAreaExtent,
+                    (screenStageRect?.width ?? stageSize.width) * LayoutTokens.Editor.maskMinNormalizedExtent
+                )
+                let minHeight = max(
+                    LayoutTokens.Picker.minAreaExtent,
+                    (screenStageRect?.height ?? stageSize.height) * LayoutTokens.Editor.maskMinNormalizedExtent
+                )
+
+                KairoSelectionBoxView(
+                    rect: maskStageRect,
+                    bounds: stageSize,
+                    constraintRect: screenStageRect,
+                    minSize: CGSize(width: minWidth, height: minHeight),
+                    allowsNewSelection: false,
+                    showsDimBackdrop: false,
+                    borderColor: ColorTokens.trackMask,
+                    handleAccentColor: ColorTokens.trackMask,
+                    fillColor: ColorTokens.trackMask.opacity(0.12),
+                    cornerRadius: RadiusTokens.xs,
+                    onChange: { updatedStageRect in
+                        commitStageRect(updatedStageRect)
                     }
-                    .frame(width: rect.width, height: rect.height)
-                    .offset(x: rect.minX, y: rect.minY)
-                    .kairoCursor(.openHand)
-                    .gesture(
-                        DragGesture(minimumDistance: 1, coordinateSpace: .named("previewStage"))
-                            .onChanged { value in
-                                moveMask(to: value.location, startedAt: value.startLocation)
-                            }
-                            .onEnded { _ in
-                                dragStartRect = nil
-                                dragStartRecPoint = nil
-                            }
-                    )
-
-                ForEach(Corner.allCases, id: \.self) { corner in
-                    let point = cornerPoint(for: corner, in: rect)
-                    Circle()
-                        .fill(Color.white)
-                        .overlay {
-                            Circle()
-                                .strokeBorder(ColorTokens.trackMask, lineWidth: 1.5)
-                        }
-                        .frame(width: handleSize, height: handleSize)
-                        .position(point)
-                        .contentShape(.rect.inset(by: -SpacingTokens.xs))
-                        .kairoCursor(corner.cursor)
-                        .highPriorityGesture(
-                            DragGesture(minimumDistance: 1, coordinateSpace: .named("previewStage"))
-                                .onChanged { value in
-                                    resizeMask(corner: corner, location: value.location)
-                                }
-                                .onEnded { _ in
-                                    dragStartRect = nil
-                                }
-                        )
-                }
+                )
+                .clipShape(
+                    RoundedRectangle(cornerRadius: RadiusTokens.sm, style: .continuous)
+                        .inset(by: -LayoutTokens.Picker.cornerHandleSize)
+                )
             }
-            .frame(width: stageSize.width, height: stageSize.height, alignment: .topLeading)
         }
     }
 
-    private func cornerPoint(for corner: Corner, in rect: CGRect) -> CGPoint {
-        switch corner {
-        case .topLeft: return CGPoint(x: rect.minX, y: rect.minY)
-        case .topRight: return CGPoint(x: rect.maxX, y: rect.minY)
-        case .bottomLeft: return CGPoint(x: rect.minX, y: rect.maxY)
-        case .bottomRight: return CGPoint(x: rect.maxX, y: rect.maxY)
-        }
+    private func stageRect(from normalized: KairoRect) -> CGRect {
+        CGRect(
+            x: normalized.x * stageSize.width,
+            y: normalized.y * stageSize.height,
+            width: normalized.w * stageSize.width,
+            height: normalized.h * stageSize.height
+        )
     }
 
-    private func recordingPoint(for stageLocation: CGPoint) -> KairoVec2? {
-        let nx = Double(stageLocation.x / max(1, stageSize.width))
-        let ny = Double(stageLocation.y / max(1, stageSize.height))
-        return model.previewToRecording(normX: nx, normY: ny)
-    }
+    private func commitStageRect(_ stageRect: CGRect) {
+        guard stageSize.width > 1, stageSize.height > 1 else { return }
+        let topLeft = model.previewToRecording(
+            normX: Double(stageRect.minX / stageSize.width),
+            normY: Double(stageRect.minY / stageSize.height)
+        )
+        let bottomRight = model.previewToRecording(
+            normX: Double(stageRect.maxX / stageSize.width),
+            normY: Double(stageRect.maxY / stageSize.height)
+        )
+        guard let topLeft, let bottomRight else { return }
 
-    private func moveMask(to location: CGPoint, startedAt startLocation: CGPoint) {
-        if dragStartRect == nil {
-            dragStartRect = mask.rect
-            dragStartRecPoint = recordingPoint(for: startLocation)
-        }
-        guard let initial = dragStartRect,
-              let startRec = dragStartRecPoint,
-              let currentRec = recordingPoint(for: location)
-        else { return }
+        let minExtent = LayoutTokens.Editor.maskMinNormalizedExtent
+        let left = min(topLeft.x, bottomRight.x)
+        let top = min(topLeft.y, bottomRight.y)
+        let width = abs(bottomRight.x - topLeft.x)
+        let height = abs(bottomRight.y - topLeft.y)
+        let normalized = KairoRect(x: left, y: top, w: width, h: height)
+            .clampedNormalized(minSize: minExtent)
 
-        let dx = currentRec.x - startRec.x
-        let dy = currentRec.y - startRec.y
-        let moved = KairoRect(
-            x: initial.x + dx,
-            y: initial.y + dy,
-            w: initial.w,
-            h: initial.h
-        ).clampedNormalized(minSize: 0.04)
-
-        commitMaskRect(moved)
-    }
-
-    private func resizeMask(corner: Corner, location: CGPoint) {
-        if dragStartRect == nil {
-            dragStartRect = mask.rect
-        }
-        guard let initial = dragStartRect,
-              let rec = recordingPoint(for: location)
-        else { return }
-
-        let minSize = 0.04
-        var left = initial.x
-        var top = initial.y
-        var right = initial.maxX
-        var bottom = initial.maxY
-
-        switch corner {
-        case .topLeft:
-            left = min(max(rec.x, 0), right - minSize)
-            top = min(max(rec.y, 0), bottom - minSize)
-        case .topRight:
-            right = max(min(rec.x, 1), left + minSize)
-            top = min(max(rec.y, 0), bottom - minSize)
-        case .bottomLeft:
-            left = min(max(rec.x, 0), right - minSize)
-            bottom = max(min(rec.y, 1), top + minSize)
-        case .bottomRight:
-            right = max(min(rec.x, 1), left + minSize)
-            bottom = max(min(rec.y, 1), top + minSize)
-        }
-
-        let updated = KairoRect(x: left, y: top, w: right - left, h: bottom - top)
-        commitMaskRect(updated)
-    }
-
-    private func commitMaskRect(_ rect: KairoRect) {
         let maskID = mask.id
         model.mutateProject(coalesce: true, rebuildAudio: false) { draft in
             guard let idx = draft.timeline.masks.firstIndex(where: { $0.id == maskID }) else { return }
-            draft.timeline.masks[idx].rect = rect
+            draft.timeline.masks[idx].rect = normalized
         }
     }
 }
