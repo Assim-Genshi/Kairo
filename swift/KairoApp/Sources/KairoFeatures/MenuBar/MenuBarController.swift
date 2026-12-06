@@ -98,17 +98,10 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         button.toolTip = MenuBarOption.statusTitle
         button.setAccessibilityTitle(MenuBarOption.statusTitle)
 
-        if !KairoIconCatalogLoader.shared.isWarmingAsync, let templateImage = Self.makeStatusBarImage() {
+        if let templateImage = Self.makeStatusBarImage() {
             button.image = templateImage
         } else {
             button.title = MenuBarOption.statusTitle
-            KairoIconCatalogLoader.shared.whenReady { [weak self] in
-                guard let self, let button = self.statusItem.button else { return }
-                if let templateImage = Self.makeStatusBarImage() {
-                    button.title = ""
-                    button.image = templateImage
-                }
-            }
         }
     }
 
@@ -164,17 +157,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     private static func makeStatusBarImage() -> NSImage? {
-        guard let cached = KairoIconCache.shared.image(for: MenuBarOption.statusIcon),
-              let copy = cached.copy() as? NSImage
-        else {
-            return nil
-        }
-        copy.size = NSSize(
-            width: LayoutTokens.MenuBar.iconSize,
-            height: LayoutTokens.MenuBar.iconSize
-        )
-        copy.isTemplate = true
-        return copy
+        KairoBrandAssets.statusBarLogoImage(size: LayoutTokens.MenuBar.iconSize)
     }
 
     @objc private func handleToggleToolbar() {

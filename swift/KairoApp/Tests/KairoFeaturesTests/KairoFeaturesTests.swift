@@ -74,6 +74,56 @@ final class KairoFeaturesTests: XCTestCase {
         XCTAssertEqual(reloadedIconVariant.iconVariant, .solidTint)
     }
 
+    func testAppIconStyleResolutionAndPersistence() {
+        XCTAssertEqual(AppIconStyle.segmentOptions.map(\.value), [.auto, .light, .lightFlat, .dark])
+
+        XCTAssertEqual(AppIconStyle.auto.resolvedVariant(for: .light, systemIsDark: true), .light)
+        XCTAssertEqual(AppIconStyle.auto.resolvedVariant(for: .dark, systemIsDark: false), .dark)
+        XCTAssertEqual(AppIconStyle.auto.resolvedVariant(for: .system, systemIsDark: false), .light)
+        XCTAssertEqual(AppIconStyle.auto.resolvedVariant(for: .system, systemIsDark: true), .dark)
+        XCTAssertEqual(AppIconStyle.light.resolvedVariant(for: .dark, systemIsDark: true), .light)
+        XCTAssertEqual(AppIconStyle.lightFlat.resolvedVariant(for: .dark, systemIsDark: true), .lightFlat)
+        XCTAssertEqual(AppIconStyle.dark.resolvedVariant(for: .light, systemIsDark: false), .dark)
+
+        let suiteName = "kairo.tests.appicon.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Expected isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var appliedIcons: [KairoAppIconVariant] = []
+        var systemDark = false
+        let model = ThemeSettingsModel(
+            userDefaults: defaults,
+            applyAppearance: { _ in },
+            applyAppIcon: { appliedIcons.append($0) },
+            resolveSystemIsDark: { systemDark }
+        )
+
+        XCTAssertEqual(model.appIconStyle, .auto)
+        model.applyTheme()
+        XCTAssertEqual(appliedIcons, [.light])
+
+        systemDark = true
+        model.applyAppIcon()
+        XCTAssertEqual(appliedIcons, [.light, .dark])
+
+        model.selectedTheme = .light
+        XCTAssertEqual(appliedIcons, [.light, .dark, .light])
+
+        model.appIconStyle = .lightFlat
+        XCTAssertEqual(appliedIcons, [.light, .dark, .light, .lightFlat])
+
+        let reloaded = ThemeSettingsModel(
+            userDefaults: defaults,
+            applyAppearance: { _ in },
+            applyAppIcon: { _ in }
+        )
+        XCTAssertEqual(reloaded.appIconStyle, .lightFlat)
+        XCTAssertEqual(reloaded.resolvedAppIconVariant, .lightFlat)
+    }
+
     func testProjectSwitcherMenuLabelFormatting() {
         let named = ProjectSummaryDto(
             path: "/tmp/Demo.kairo",

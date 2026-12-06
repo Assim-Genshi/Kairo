@@ -80,6 +80,19 @@ public struct SettingsView: View {
                     options: Self.iconVariantOptions
                 )
             }
+
+            HStack(spacing: SpacingTokens.Stack.relaxed) {
+                Text(SettingsCopy.appIconLabel)
+                    .font(TypographyTokens.controlLabel)
+                    .foregroundStyle(ColorTokens.contentPrimary)
+
+                Spacer(minLength: SpacingTokens.Stack.relaxed)
+
+                KairoSegmentedTabs(
+                    selection: $themeModel.appIconStyle,
+                    options: AppIconStyle.segmentOptions
+                )
+            }
         }
         .padding(SpacingTokens.Screen.windowMargin)
         .frame(width: LayoutTokens.SettingsPanel.contentWidth)
@@ -97,6 +110,10 @@ public struct SettingsView: View {
 #Preview("SettingsView") {
     let suiteName = "kairo.preview.settings"
     let defaults = UserDefaults(suiteName: suiteName) ?? .standard
-    SettingsView(themeModel: ThemeSettingsModel(userDefaults: defaults, applyAppearance: { _ in }))
+    SettingsView(themeModel: ThemeSettingsModel(
+        userDefaults: defaults,
+        applyAppearance: { _ in },
+        applyAppIcon: { _ in }
+    ))
 }
 #endif

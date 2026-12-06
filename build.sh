@@ -253,14 +253,17 @@ for existing_bundle in "$APP_RESOURCES"/*.bundle; do
 done
 shopt -u nullglob
 
-# Copy optional AppIcon.icns if present
+# Copy AppIcon.icns (defaulting to the light gradient icon in KairoDesignSystem)
 ICON_PLIST_ENTRY=""
+ICON_UPDATED=0
 for candidate in \
     "$APP_PACKAGE_DIR/Resources/AppIcon.icns" \
-    "$APP_PACKAGE_DIR/Sources/KairoApp/Resources/AppIcon.icns"; do
+    "$APP_PACKAGE_DIR/Sources/KairoApp/Resources/AppIcon.icns" \
+    "$APP_PACKAGE_DIR/Sources/KairoDesignSystem/Resources/Assets/icons/light.icns"; do
     if [ -f "$candidate" ]; then
-        if [ ! -f "$APP_RESOURCES/AppIcon.icns" ] || [ "$candidate" -nt "$APP_RESOURCES/AppIcon.icns" ]; then
+        if [ ! -f "$APP_RESOURCES/AppIcon.icns" ] || ! cmp -s "$candidate" "$APP_RESOURCES/AppIcon.icns"; then
             cp -f "$candidate" "$APP_RESOURCES/AppIcon.icns"
+            ICON_UPDATED=1
         fi
         ICON_PLIST_ENTRY="    <key>CFBundleIconFile</key>
     <string>AppIcon</string>"
@@ -403,8 +406,12 @@ EOF
 if [ ! -f "$APP_CONTENTS/Info.plist" ] || ! cmp -s "$PLIST_TMP" "$APP_CONTENTS/Info.plist"; then
     mv -f "$PLIST_TMP" "$APP_CONTENTS/Info.plist"
     plutil -lint "$APP_CONTENTS/Info.plist" >/dev/null
+    ICON_UPDATED=1
 else
     rm -f "$PLIST_TMP"
+fi
+if [ "$ICON_UPDATED" -eq 1 ]; then
+    touch "$OUTPUT_PATH"
 fi
 find "$OUTPUT_PATH" -name '.DS_Store' -delete
 

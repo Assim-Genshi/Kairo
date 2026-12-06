@@ -15,4 +15,9 @@ public enum SettingsCopy {
     public static let canvasDotsLabel = "Canvas Dots"
     public static let canvasDotsOff = "Off"
     public static let canvasDotsOn = "On"
+    public static let appIconLabel = "App Icon"
+    public static let appIconAuto = "Auto"
+    public static let appIconLight = "Light"
+    public static let appIconLightFlat = "Flat"
+    public static let appIconDark = "Dark"
 }

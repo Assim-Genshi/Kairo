@@ -11,6 +11,7 @@ public final class ThemeSettingsModel {
     public static let translucentStorageKey = "kairo.settings.isTranslucent"
     public static let iconVariantStorageKey = "kairo.settings.iconVariant"
     public static let canvasDotsStorageKey = "kairo.settings.showsCanvasDots"
+    public static let appIconStyleStorageKey = "kairo.settings.appIconStyle"
 
     public var selectedTheme: AppTheme {
         didSet {
@@ -41,11 +42,36 @@ public final class ThemeSettingsModel {
         }
     }
 
+    public var appIconStyle: AppIconStyle {
+        didSet {
+            guard appIconStyle != oldValue else { return }
+            userDefaults.set(appIconStyle.rawValue, forKey: Self.appIconStyleStorageKey)
+            applyAppIcon()
+        }
+    }
+
+    /// Concrete bundled `.icns` variant currently resolved from `appIconStyle` and `selectedTheme`.
+    public var resolvedAppIconVariant: KairoAppIconVariant {
+        appIconStyle.resolvedVariant(for: selectedTheme, systemIsDark: resolveSystemIsDark())
+    }
+
     @ObservationIgnored
     private let userDefaults: UserDefaults
 
     @ObservationIgnored
     private let applyAppearance: (AppTheme) -> Void
+
+    @ObservationIgnored
+    private let applyAppIconHandler: (KairoAppIconVariant) -> Void
+
+    @ObservationIgnored
+    private let resolveSystemIsDark: () -> Bool
+
+    @ObservationIgnored
+    private let observesSystemAppearance: Bool
+
+    @ObservationIgnored
+    private var appearanceObservation: NSKeyValueObservation?
 
     public init(
         userDefaults: UserDefaults = .standard,
@@ -53,11 +79,33 @@ public final class ThemeSettingsModel {
         defaultTranslucent: Bool = false,
         defaultIconVariant: KubaiLineVariant = .fill,
         defaultShowsCanvasDots: Bool = true,
-        applyAppearance: ((AppTheme) -> Void)? = nil
+        defaultAppIconStyle: AppIconStyle = .auto,
+        applyAppearance: ((AppTheme) -> Void)? = nil,
+        applyAppIcon: ((KairoAppIconVariant) -> Void)? = nil,
+        resolveSystemIsDark: (() -> Bool)? = nil
     ) {
         self.userDefaults = userDefaults
         self.applyAppearance = applyAppearance ?? { theme in
             NSApp?.appearance = theme.nsAppearance
+        }
+        self.observesSystemAppearance = (applyAppIcon == nil)
+        if let applyAppIcon {
+            self.applyAppIconHandler = applyAppIcon
+        } else {
+            var lastAppliedVariant: KairoAppIconVariant?
+            self.applyAppIconHandler = { variant in
+                guard variant != lastAppliedVariant,
+                      let app = NSApp,
+                      let image = KairoBrandAssets.appIconImage(for: variant)
+                else {
+                    return
+                }
+                lastAppliedVariant = variant
+                app.applicationIconImage = image
+            }
+        }
+        self.resolveSystemIsDark = resolveSystemIsDark ?? {
+            NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         }
 
         if let storedRawValue = userDefaults.string(forKey: Self.storageKey),
@@ -87,9 +135,39 @@ public final class ThemeSettingsModel {
         } else {
             self.showsCanvasDots = defaultShowsCanvasDots
         }
+
+        if let storedIconRawValue = userDefaults.string(forKey: Self.appIconStyleStorageKey),
+           let storedIconStyle = AppIconStyle(rawValue: storedIconRawValue)
+        {
+            self.appIconStyle = storedIconStyle
+        } else {
+            self.appIconStyle = defaultAppIconStyle
+        }
+    }
+
+    deinit {
+        appearanceObservation?.invalidate()
     }
 
     public func applyTheme() {
         applyAppearance(selectedTheme)
+        installAppearanceObserverIfNeeded()
+        applyAppIcon()
+    }
+
+    public func applyAppIcon() {
+        applyAppIconHandler(resolvedAppIconVariant)
+    }
+
+    private func installAppearanceObserverIfNeeded() {
+        guard observesSystemAppearance, appearanceObservation == nil, let app = NSApp else {
+            return
+        }
+        appearanceObservation = app.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.appIconStyle == .auto else { return }
+                self.applyAppIcon()
+            }
+        }
     }
 }

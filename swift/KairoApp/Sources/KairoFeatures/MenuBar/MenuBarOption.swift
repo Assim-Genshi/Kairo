@@ -13,7 +13,6 @@ public enum MenuBarOption: Hashable, Sendable {
     case quit
 
     public static let statusTitle = "Kairo"
-    public static let statusIcon: KairoIcon = .video
 
     public var commandID: KairoCommandID? {
         switch self {

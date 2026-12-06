@@ -161,4 +161,29 @@ final class KairoDesignSystemTests: XCTestCase {
         XCTAssertEqual(active.icon, .pause)
         XCTAssertEqual(active.tooltipText, "Toggle playback (⌘P)")
     }
+
+    @MainActor
+    func testBrandLogoSVGAndAppIconVariantsLoad() {
+        let logo = KairoBrandAssets.statusBarLogoImage()
+        XCTAssertNotNil(logo, "Expected kairo-logo.svg to load from KairoDesignSystem resources")
+        XCTAssertEqual(logo?.isTemplate, true)
+        XCTAssertEqual(logo?.size, NSSize(width: LayoutTokens.MenuBar.iconSize, height: LayoutTokens.MenuBar.iconSize))
+
+        if let cgImage = logo?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+           let data = cgImage.dataProvider?.data as Data?
+        {
+            let hasOpaque = data.contains { $0 != 0 }
+            let hasTransparent = data.contains { $0 == 0 }
+            XCTAssertTrue(hasOpaque, "Expected kairo-logo.svg to render visible foreground pixels")
+            XCTAssertTrue(hasTransparent, "Expected kairo-logo.svg to preserve transparent background/cutout")
+        } else {
+            XCTFail("Expected rasterizable CGImage from statusBarLogoImage")
+        }
+
+        for variant in KairoAppIconVariant.allCases {
+            let icon = KairoBrandAssets.appIconImage(for: variant)
+            XCTAssertNotNil(icon, "Expected bundled .icns for \(variant.rawValue)")
+            XCTAssertGreaterThan(icon?.representations.count ?? 0, 0)
+        }
+    }
 }
