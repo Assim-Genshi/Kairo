@@ -9,6 +9,11 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
     public private(set) var packagePath: String
     public var model: EditorModel { session.model }
 
+    private static let minimumWindowSize = NSSize(
+        width: LayoutTokens.Editor.windowMinWidth,
+        height: LayoutTokens.Editor.windowMinHeight
+    )
+
     private let window: NSWindow
     private let session: EditorWindowSession
     private let onClosed: (String) -> Void
@@ -55,10 +60,6 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         window.toolbar = nil
         window.isOpaque = true
         window.backgroundColor = NSColor(ColorTokens.editorStageBackground)
-        window.minSize = NSSize(
-            width: LayoutTokens.Editor.windowMinWidth,
-            height: LayoutTokens.Editor.windowMinHeight
-        )
         window.isReleasedWhenClosed = false
         window.setFrameAutosaveName("KairoEditorWindow")
 
@@ -81,10 +82,15 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         let hostingView = NSHostingView(rootView: rootView)
         hostingView.sizingOptions = []
         window.contentView = hostingView
+        // Apply min sizes after installing NSHostingView (sizingOptions = [] resets window minSize to zero).
+        window.contentMinSize = Self.minimumWindowSize
+        window.minSize = Self.minimumWindowSize
+        enforceMinimumWindowSize()
         Lights.keep(window)
     }
 
     public func show() {
+        enforceMinimumWindowSize()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         Lights.refresh(window)
@@ -116,6 +122,27 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         guard packagePath == failedPath else { return }
         window.close()
         onLoadFailed(failedPath, error)
+    }
+
+    private func enforceMinimumWindowSize() {
+        window.contentMinSize = Self.minimumWindowSize
+        window.minSize = Self.minimumWindowSize
+        var frame = window.frame
+        let clampedWidth = max(frame.width, Self.minimumWindowSize.width)
+        let clampedHeight = max(frame.height, Self.minimumWindowSize.height)
+        if clampedWidth != frame.width || clampedHeight != frame.height {
+            frame.origin.y -= (clampedHeight - frame.height)
+            frame.size.width = clampedWidth
+            frame.size.height = clampedHeight
+            window.setFrame(frame, display: false)
+        }
+    }
+
+    public func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        NSSize(
+            width: max(frameSize.width, Self.minimumWindowSize.width),
+            height: max(frameSize.height, Self.minimumWindowSize.height)
+        )
     }
 
     public func windowWillEnterFullScreen(_ notification: Notification) {

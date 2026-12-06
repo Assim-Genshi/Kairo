@@ -64,6 +64,8 @@ public final class EditorModel {
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var statusDismissTask: Task<Void, Never>?
     @ObservationIgnored private var isShutDown: Bool = false
+    @ObservationIgnored private var awaitingExportCancel: Bool = false
+    @ObservationIgnored private var ignoreExportOutcomeUntilNextStart: Bool = false
     @ObservationIgnored private var copyOnExportFinish: Bool = false
     @ObservationIgnored private var lastExportStartedAt: Date = Date()
     @ObservationIgnored private var lastExportOutputPath: String = ""
@@ -780,6 +782,8 @@ public final class EditorModel {
                 draft.export = resolved
             }
         }
+        awaitingExportCancel = false
+        ignoreExportOutcomeUntilNextStart = false
         copyOnExportFinish = copyWhenDone
         do {
             let output = try handle.startExport(settings: resolved, outputPath: outputPath)
@@ -800,10 +804,26 @@ public final class EditorModel {
     }
 
     public func cancelExport() {
+        let wasExporting = exportState.isExporting
         handle?.cancelExport()
         copyOnExportFinish = false
+        awaitingExportCancel = wasExporting
+        ignoreExportOutcomeUntilNextStart = true
         exportState = .idle
-        postStatus("Export canceled")
+        if wasExporting {
+            postStatus("Export canceled")
+        }
+    }
+
+    /// Returns a completed or failed export sheet back to the export settings form.
+    public func dismissExportResult() {
+        guard !exportState.isExporting else { return }
+        handle?.cancelExport()
+        copyOnExportFinish = false
+        ignoreExportOutcomeUntilNextStart = true
+        if exportState != .idle {
+            exportState = .idle
+        }
     }
 
     public func copyFileToClipboard(path: String) {
@@ -959,22 +979,37 @@ public final class EditorModel {
         }
 
         if tick.isExporting {
-            exportState = .exporting(
-                progress: tick.exportProgress,
-                startedAt: lastExportStartedAt,
-                outputPath: lastExportOutputPath
-            )
-        } else if let outcome = tick.exportOutcome {
-            switch outcome {
-            case .succeeded(let stats):
-                exportState = .succeeded(stats)
-                if copyOnExportFinish {
-                    copyOnExportFinish = false
-                    copyFileToClipboard(path: stats.outputPath)
+            if !awaitingExportCancel {
+                let nextState: EditorExportState = .exporting(
+                    progress: tick.exportProgress,
+                    startedAt: lastExportStartedAt,
+                    outputPath: lastExportOutputPath
+                )
+                if exportState != nextState {
+                    exportState = nextState
                 }
-            case .failed(let message):
-                exportState = .failed(message)
-                copyOnExportFinish = false
+            }
+        } else {
+            if awaitingExportCancel {
+                awaitingExportCancel = false
+            } else if !ignoreExportOutcomeUntilNextStart, let outcome = tick.exportOutcome {
+                switch outcome {
+                case .succeeded(let stats):
+                    let nextState: EditorExportState = .succeeded(stats)
+                    if exportState != nextState {
+                        exportState = nextState
+                        if copyOnExportFinish {
+                            copyOnExportFinish = false
+                            copyFileToClipboard(path: stats.outputPath)
+                        }
+                    }
+                case .failed(let message):
+                    let nextState: EditorExportState = .failed(message)
+                    if exportState != nextState {
+                        exportState = nextState
+                    }
+                    copyOnExportFinish = false
+                }
             }
         }
 

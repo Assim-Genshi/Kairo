@@ -1,6 +1,5 @@
 import AppKit
 import Foundation
-import UniformTypeIdentifiers
 import KairoKit
 
 /// Coordinates Kairo's standalone Editor windows, Project Library window, `NSOpenPanel`,
@@ -87,29 +86,35 @@ public final class EditorWindowManager {
         panel.treatsFilePackagesAsDirectories = false
         panel.directoryURL = URL(fileURLWithPath: KairoClient.defaultProjectsDirectory, isDirectory: true)
 
-        var types: [UTType] = []
-        if let kairoType = UTType(filenameExtension: "kairo") {
-            types.append(kairoType)
-        }
-        if let glideType = UTType(filenameExtension: "glide") {
-            types.append(glideType)
-        }
-        if !types.isEmpty {
-            panel.allowedContentTypes = types
-        }
+        // Filter via delegate instead of `allowedContentTypes` because `.kairo` and `.glide`
+        // packages are directories whose LaunchServices UTI varies across installs/machines.
+        let panelDelegate = RecordingOpenPanelDelegate()
+        panel.delegate = panelDelegate
 
         NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let response = withExtendedLifetime(panelDelegate) {
+            panel.runModal()
+        }
+        guard response == .OK, let url = panel.url else { return }
         openProject(at: url.path, isFreshRecording: false)
     }
 
     public func handleOpenURLs(_ urls: [URL]) {
-        for url in urls {
-            let ext = url.pathExtension.lowercased()
-            if ext == "kairo" || ext == "glide" {
-                openProject(at: url.path, isFreshRecording: false)
-            }
+        for url in urls where Self.isRecordingPackageURL(url) {
+            openProject(at: url.path, isFreshRecording: false)
         }
+    }
+
+    internal static func isRecordingPackageURL(_ url: URL) -> Bool {
+        let resolved = url.resolvingSymlinksInPath()
+        let ext = resolved.pathExtension.lowercased()
+        if ext == "kairo" || ext == "glide" {
+            return true
+        }
+        let metaURL = resolved
+            .appendingPathComponent("recording", isDirectory: true)
+            .appendingPathComponent("meta.json")
+        return FileManager.default.fileExists(atPath: metaURL.path)
     }
 
     public func recentProjects(limit: Int = 8) -> [ProjectSummaryDto] {
@@ -142,5 +147,29 @@ public final class EditorWindowManager {
         alert.messageText = "Could not open recording"
         alert.informativeText = "\(URL(fileURLWithPath: path).lastPathComponent)\n\n\(error.localizedDescription)"
         alert.runModal()
+    }
+}
+
+@MainActor
+private final class RecordingOpenPanelDelegate: NSObject, NSOpenSavePanelDelegate {
+    func panel(_ sender: Any, shouldEnable url: URL) -> Bool {
+        if EditorWindowManager.isRecordingPackageURL(url) {
+            return true
+        }
+        let resolved = url.resolvingSymlinksInPath()
+        let values = try? resolved.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        return values?.isDirectory == true && values?.isPackage != true
+    }
+
+    func panel(_ sender: Any, validate url: URL) throws {
+        guard EditorWindowManager.isRecordingPackageURL(url) else {
+            throw NSError(
+                domain: "com.kairo.app",
+                code: 1,
+                userInfo: [
+                    NSLocalizedDescriptionKey: "Select a .kairo or .glide recording package to open.",
+                ]
+            )
+        }
     }
 }

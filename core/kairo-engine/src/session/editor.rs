@@ -679,6 +679,7 @@ impl EditorSession {
         if let Some(run) = &self.export_running {
             run.cancel();
         }
+        self.export_outcome = None;
     }
 
     /// Map normalized preview coordinates `(0..1, 0..1)` into normalized recording coordinates `(0..1, 0..1)`.
@@ -744,13 +745,15 @@ impl EditorSession {
         if let Some(run) = &mut self.export_running
             && run.handle.as_ref().is_some_and(|h| h.is_finished())
         {
+            let was_cancelled = run.cancel.load(Ordering::Relaxed);
             let r = run.handle.take().unwrap().join();
             let out = run.output.clone();
-            self.export_outcome = Some(match r {
-                Ok(Ok(stats)) => ExportOutcome::Succeeded { output: out, stats },
-                Ok(Err(e)) => ExportOutcome::Failed(format!("{e:#}")),
-                Err(_) => ExportOutcome::Failed("export crashed".into()),
-            });
+            self.export_outcome = match r {
+                Ok(Ok(stats)) => Some(ExportOutcome::Succeeded { output: out, stats }),
+                Ok(Err(_)) if was_cancelled => None,
+                Ok(Err(e)) => Some(ExportOutcome::Failed(format!("{e:#}"))),
+                Err(_) => Some(ExportOutcome::Failed("export crashed".into())),
+            };
             self.export_running = None;
         }
         if self.transcribing.as_ref().is_some_and(|h| h.is_finished()) {

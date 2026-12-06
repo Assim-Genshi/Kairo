@@ -41,7 +41,15 @@ public struct EditorExportSheetView: View {
         .frame(width: LayoutTokens.Editor.exportSheetWidth)
         .background(ColorTokens.primary)
         .onAppear {
+            if case .failed = model.exportState {
+                model.dismissExportResult()
+            }
             model.refreshExportEstimate(for: draft)
+        }
+        .onDisappear {
+            if case .failed = model.exportState {
+                model.dismissExportResult()
+            }
         }
         .onChange(of: draft) { _, next in
             model.refreshExportEstimate(for: next)
@@ -308,7 +316,7 @@ public struct EditorExportSheetView: View {
                 }
                 Spacer()
                 KairoButton("Export Again", variant: .secondary, size: .compact) {
-                    model.cancelExport()
+                    model.dismissExportResult()
                 }
             }
         }
@@ -329,7 +337,7 @@ public struct EditorExportSheetView: View {
             HStack {
                 Spacer()
                 KairoButton("Back to Settings", variant: .primary, size: .compact) {
-                    model.cancelExport()
+                    model.dismissExportResult()
                 }
             }
         }

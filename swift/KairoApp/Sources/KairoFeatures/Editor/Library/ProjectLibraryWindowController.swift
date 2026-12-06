@@ -7,6 +7,11 @@ import KairoDesignSystem
 /// dotted canvas style as the Editor window.
 @MainActor
 public final class ProjectLibraryWindowController: NSObject, NSWindowDelegate {
+    private static let minimumWindowSize = NSSize(
+        width: LayoutTokens.Editor.libraryMinWidth,
+        height: LayoutTokens.Editor.libraryMinHeight
+    )
+
     private let window: NSWindow
     private let model: ProjectLibraryModel
     private let session: ProjectLibraryWindowSession
@@ -40,10 +45,6 @@ public final class ProjectLibraryWindowController: NSObject, NSWindowDelegate {
         window.toolbar = nil
         window.isOpaque = true
         window.backgroundColor = NSColor(ColorTokens.editorStageBackground)
-        window.minSize = NSSize(
-            width: LayoutTokens.Editor.libraryMinWidth,
-            height: LayoutTokens.Editor.libraryMinHeight
-        )
         window.isReleasedWhenClosed = false
         window.setFrameAutosaveName("KairoProjectLibraryWindow")
 
@@ -59,15 +60,20 @@ public final class ProjectLibraryWindowController: NSObject, NSWindowDelegate {
         let hostingView = NSHostingView(rootView: rootView)
         hostingView.sizingOptions = []
         window.contentView = hostingView
+        // Apply min sizes after installing NSHostingView (sizingOptions = [] resets window minSize to zero).
+        window.contentMinSize = Self.minimumWindowSize
+        window.minSize = Self.minimumWindowSize
         self.window = window
 
         super.init()
+        enforceMinimumWindowSize()
         window.delegate = self
         Lights.keep(window)
     }
 
     public func show() {
         model.refresh()
+        enforceMinimumWindowSize()
         if !window.isVisible {
             window.center()
         }
@@ -81,6 +87,13 @@ public final class ProjectLibraryWindowController: NSObject, NSWindowDelegate {
         if window.isVisible {
             model.refresh()
         }
+    }
+
+    public func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        NSSize(
+            width: max(frameSize.width, Self.minimumWindowSize.width),
+            height: max(frameSize.height, Self.minimumWindowSize.height)
+        )
     }
 
     public func windowWillEnterFullScreen(_ notification: Notification) {
@@ -102,6 +115,20 @@ public final class ProjectLibraryWindowController: NSObject, NSWindowDelegate {
 
     public func windowWillClose(_ notification: Notification) {
         Lights.release(window)
+    }
+
+    private func enforceMinimumWindowSize() {
+        window.contentMinSize = Self.minimumWindowSize
+        window.minSize = Self.minimumWindowSize
+        var frame = window.frame
+        let clampedWidth = max(frame.width, Self.minimumWindowSize.width)
+        let clampedHeight = max(frame.height, Self.minimumWindowSize.height)
+        if clampedWidth != frame.width || clampedHeight != frame.height {
+            frame.origin.y -= (clampedHeight - frame.height)
+            frame.size.width = clampedWidth
+            frame.size.height = clampedHeight
+            window.setFrame(frame, display: false)
+        }
     }
 }
 

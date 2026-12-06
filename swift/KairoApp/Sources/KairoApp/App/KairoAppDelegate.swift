@@ -13,6 +13,7 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
     private var settingsController: SettingsPanelController?
     private var menuBarController: MenuBarController?
     private var editorManager: EditorWindowManager?
+    private var pendingOpenURLs: [URL] = []
     private let globalShortcutCoordinator = KairoGlobalShortcutCoordinator()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -89,10 +90,20 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
                 self?.toolbarController?.togglePause()
             }
         )
+
+        if !pendingOpenURLs.isEmpty {
+            let urls = pendingOpenURLs
+            pendingOpenURLs.removeAll()
+            editorManager.handleOpenURLs(urls)
+        }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        editorManager?.handleOpenURLs(urls)
+        if let editorManager {
+            editorManager.handleOpenURLs(urls)
+        } else {
+            pendingOpenURLs.append(contentsOf: urls)
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
