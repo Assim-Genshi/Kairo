@@ -3,7 +3,7 @@ import KairoDesignSystem
 import KairoKit
 
 /// Custom transparent Editor window title bar:
-/// - Left: traffic-light clearance (managed by `Lights`) + Library button
+/// - Left: traffic-light clearance (managed by `Lights`) + brand mark + Library button
 /// - Center: `EditorProjectSwitcherView` menu pill showing the active project & recent projects
 /// - Right: secondary `KairoButton`-styled Presets menu + primary Export button
 public struct EditorTitleBarView: View {
@@ -38,13 +38,26 @@ public struct EditorTitleBarView: View {
         let exportCommand = KairoCommandCatalog.command(for: .editorExport)
 
         HStack(spacing: SpacingTokens.sm) {
-            // Left: Traffic light clearance + Library button
+            // Left: Traffic light clearance + brand mark + Library button
             HStack(spacing: SpacingTokens.sm) {
                 if trafficLightClearance > 0 {
                     Color.clear
                         .frame(width: trafficLightClearance, height: 1)
                         .allowsHitTesting(false)
                 }
+
+                HStack(spacing: SpacingTokens.xs) {
+                    KairoLogoView(size: LayoutTokens.Controls.compactIconSize)
+                        .foregroundStyle(ColorTokens.accentPrimary)
+
+                    Text("kairo")
+                        .font(TypographyTokens.windowTitle)
+                        .foregroundStyle(ColorTokens.contentPrimary)
+                }
+                .padding(.trailing, SpacingTokens.xs)
+                .allowsHitTesting(false)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Kairo")
 
                 KairoButton(
                     iconOnlyCommand: openLibraryCommand,

@@ -56,6 +56,17 @@ public enum KairoCommandCatalog {
             action: .window(.openSettings)
         ),
         KairoCommand(
+            id: .windowOpenAbout,
+            title: "About Kairo",
+            menuTitle: "About Kairo",
+            subtitle: "Version, build, license, and credits",
+            icon: .info,
+            category: .window,
+            scope: .global,
+            keywords: ["about", "version", "build", "license", "credits", "info"],
+            action: .window(.openAbout)
+        ),
+        KairoCommand(
             id: .appQuit,
             title: "Quit Kairo",
             subtitle: "Close all windows and quit Kairo",

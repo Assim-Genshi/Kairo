@@ -1,107 +1,86 @@
 import SwiftUI
 import KairoDesignSystem
 
-/// Settings panel content displaying Kairo's theme switcher.
+/// Tabbed Settings window hosting a bare vertical navigation rail on the left
+/// separated by a hairline divider from the active `ColorTokens.secondary` content pane.
 public struct SettingsView: View {
     @Bindable var themeModel: ThemeSettingsModel
-    @Environment(\.colorScheme) private var colorScheme
+    @Bindable var navigationModel: SettingsNavigationModel
 
-    public init(themeModel: ThemeSettingsModel) {
+    public init(
+        themeModel: ThemeSettingsModel,
+        navigationModel: SettingsNavigationModel
+    ) {
         self.themeModel = themeModel
+        self.navigationModel = navigationModel
     }
 
-    private static let translucentOptions: [KairoSegmentOption<Bool>] = [
-        KairoSegmentOption(value: false, title: SettingsCopy.translucentOff),
-        KairoSegmentOption(value: true, title: SettingsCopy.translucentOn),
-    ]
-
-    private static let canvasDotsOptions: [KairoSegmentOption<Bool>] = [
-        KairoSegmentOption(value: false, title: SettingsCopy.canvasDotsOff),
-        KairoSegmentOption(value: true, title: SettingsCopy.canvasDotsOn),
-    ]
-
-    private static let iconVariantOptions: [KairoSegmentOption<KubaiLineVariant>] = [
-        KairoSegmentOption(value: .outline, title: SettingsCopy.iconVariantOutline),
-        KairoSegmentOption(value: .lineDuo, title: SettingsCopy.iconVariantLineDuo),
-        KairoSegmentOption(value: .fill, title: SettingsCopy.iconVariantFill),
-        KairoSegmentOption(value: .solidTint, title: SettingsCopy.iconVariantSolidTint),
-    ]
-
     public var body: some View {
-        VStack(alignment: .leading, spacing: SpacingTokens.Stack.relaxed) {
-            HStack(spacing: SpacingTokens.Stack.relaxed) {
-                Text(SettingsCopy.themeLabel)
-                    .font(TypographyTokens.controlLabel)
-                    .foregroundStyle(ColorTokens.contentPrimary)
-
-                Spacer(minLength: SpacingTokens.Stack.relaxed)
-
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
                 KairoSegmentedTabs(
-                    selection: $themeModel.selectedTheme,
-                    options: AppTheme.segmentOptions
+                    selection: $navigationModel.selectedTab,
+                    options: SettingsTab.segmentOptions,
+                    variant: .bare,
+                    axis: .vertical
                 )
-            }
+                .padding(.horizontal, LayoutTokens.FloatingPanel.railPadding)
+                .padding(.top, LayoutTokens.SettingsPanel.sidebarTopInset)
+                .padding(.bottom, SpacingTokens.md)
 
-            HStack(spacing: SpacingTokens.Stack.relaxed) {
-                Text(SettingsCopy.translucentLabel)
-                    .font(TypographyTokens.controlLabel)
+                Spacer(minLength: 0)
+            }
+            .frame(width: LayoutTokens.SettingsPanel.sidebarWidth)
+            .frame(maxHeight: .infinity)
+            .background(ColorTokens.secondary)
+
+            Rectangle()
+                .fill(ColorTokens.borderPrimary)
+                .frame(width: BorderTokens.hairlineBorder)
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text(navigationModel.selectedTab.title)
+                    .font(TypographyTokens.settingsPageTitle)
                     .foregroundStyle(ColorTokens.contentPrimary)
+                    .padding(.horizontal, SpacingTokens.lg)
+                    .padding(.top, SpacingTokens.md)
+                    .padding(.bottom, SpacingTokens.md)
 
-                Spacer(minLength: SpacingTokens.Stack.relaxed)
-
-                KairoSegmentedTabs(
-                    selection: $themeModel.isTranslucent,
-                    options: Self.translucentOptions
-                )
+                tabContent
             }
-
-            HStack(spacing: SpacingTokens.Stack.relaxed) {
-                Text(SettingsCopy.canvasDotsLabel)
-                    .font(TypographyTokens.controlLabel)
-                    .foregroundStyle(ColorTokens.contentPrimary)
-
-                Spacer(minLength: SpacingTokens.Stack.relaxed)
-
-                KairoSegmentedTabs(
-                    selection: $themeModel.showsCanvasDots,
-                    options: Self.canvasDotsOptions
-                )
-            }
-
-            HStack(spacing: SpacingTokens.Stack.relaxed) {
-                Text(SettingsCopy.iconVariantLabel)
-                    .font(TypographyTokens.controlLabel)
-                    .foregroundStyle(ColorTokens.contentPrimary)
-
-                Spacer(minLength: SpacingTokens.Stack.relaxed)
-
-                KairoSegmentedTabs(
-                    selection: $themeModel.iconVariant,
-                    options: Self.iconVariantOptions
-                )
-            }
-
-            HStack(spacing: SpacingTokens.Stack.relaxed) {
-                Text(SettingsCopy.appIconLabel)
-                    .font(TypographyTokens.controlLabel)
-                    .foregroundStyle(ColorTokens.contentPrimary)
-
-                Spacer(minLength: SpacingTokens.Stack.relaxed)
-
-                KairoSegmentedTabs(
-                    selection: $themeModel.appIconStyle,
-                    options: AppIconStyle.segmentOptions
-                )
-            }
+            .frame(width: LayoutTokens.SettingsPanel.contentWidth)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+            .background(ColorTokens.secondary)
         }
-        .padding(SpacingTokens.Screen.windowMargin)
-        .frame(width: LayoutTokens.SettingsPanel.contentWidth)
-        .background(ColorTokens.primary.ignoresSafeArea())
+        .frame(height: LayoutTokens.SettingsPanel.windowHeight)
+        .ignoresSafeArea(.container, edges: .top)
         .kairoTranslucent(themeModel.isTranslucent)
         .kairoIconVariant(themeModel.iconVariant)
         .kairoCanvasDots(themeModel.showsCanvasDots)
         .overlay {
             KairoTooltipHostView()
+        }
+    }
+
+    @ViewBuilder
+    private var tabContent: some View {
+        switch navigationModel.selectedTab {
+        case .general:
+            SettingsGeneralTabView()
+                .padding(.horizontal, SpacingTokens.lg)
+                .padding(.bottom, SpacingTokens.lg)
+        case .appearance:
+            ScrollView(.vertical) {
+                SettingsAppearanceTabView(themeModel: themeModel)
+                    .padding(.horizontal, SpacingTokens.lg)
+                    .padding(.bottom, SpacingTokens.lg)
+            }
+        case .about:
+            ScrollView(.vertical) {
+                SettingsAboutTabView()
+                    .padding(.horizontal, SpacingTokens.lg)
+                    .padding(.bottom, SpacingTokens.lg)
+            }
         }
     }
 }
@@ -110,10 +89,13 @@ public struct SettingsView: View {
 #Preview("SettingsView") {
     let suiteName = "kairo.preview.settings"
     let defaults = UserDefaults(suiteName: suiteName) ?? .standard
-    SettingsView(themeModel: ThemeSettingsModel(
-        userDefaults: defaults,
-        applyAppearance: { _ in },
-        applyAppIcon: { _ in }
-    ))
+    SettingsView(
+        themeModel: ThemeSettingsModel(
+            userDefaults: defaults,
+            applyAppearance: { _ in },
+            applyAppIcon: { _ in }
+        ),
+        navigationModel: SettingsNavigationModel()
+    )
 }
 #endif

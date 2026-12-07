@@ -6,6 +6,7 @@ public struct KairoAppCommandTarget: Sendable {
     public let openLibrary: @MainActor @Sendable () -> Void
     public let openRecording: @MainActor @Sendable () -> Void
     public let openSettings: @MainActor @Sendable () -> Void
+    public let openAbout: @MainActor @Sendable () -> Void
     public let quit: @MainActor @Sendable () -> Void
 
     public init(
@@ -13,12 +14,14 @@ public struct KairoAppCommandTarget: Sendable {
         openLibrary: @escaping @MainActor @Sendable () -> Void = {},
         openRecording: @escaping @MainActor @Sendable () -> Void = {},
         openSettings: @escaping @MainActor @Sendable () -> Void = {},
+        openAbout: @escaping @MainActor @Sendable () -> Void = {},
         quit: @escaping @MainActor @Sendable () -> Void = {}
     ) {
         self.toggleToolbar = toggleToolbar
         self.openLibrary = openLibrary
         self.openRecording = openRecording
         self.openSettings = openSettings
+        self.openAbout = openAbout
         self.quit = quit
     }
 }
@@ -67,6 +70,7 @@ public final class KairoCommandDispatcher {
             case .openLibrary: appTarget.openLibrary()
             case .openRecording: appTarget.openRecording()
             case .openSettings: appTarget.openSettings()
+            case .openAbout: appTarget.openAbout()
             }
             return true
 

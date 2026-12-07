@@ -10,6 +10,7 @@ import KairoKit
 public struct CanvasSidebarView: View {
     private let model: EditorModel
     private let wallpaperCatalog = EditorWallpaperCatalog.shared
+    private let recentBackgrounds = EditorRecentBackgroundStore.shared
 
     public init(model: EditorModel) {
         self.model = model
@@ -33,8 +34,6 @@ public struct CanvasSidebarView: View {
         KairoSegmentOption(value: .wallpaper, title: KairoBackground.Kind.wallpaper.label),
         KairoSegmentOption(value: .gradient, title: KairoBackground.Kind.gradient.label),
         KairoSegmentOption(value: .color, title: KairoBackground.Kind.color.label),
-        // Custom image background tab (restorable later):
-        // KairoSegmentOption(value: .image, title: KairoBackground.Kind.image.label),
     ]
 
     private var activeBackgroundTab: KairoBackground.Kind {
@@ -72,9 +71,7 @@ public struct CanvasSidebarView: View {
                     hexLabel: hex.hexString
                 )
             case .image:
-                // Image background controls temporarily removed — API kept in comments below:
-                // imageBackgroundControls(path: path)
-                wallpaperGrid(activeID: "")
+                wallpaperGrid(activeID: nil)
             }
 
             KairoSlider(
@@ -92,7 +89,7 @@ public struct CanvasSidebarView: View {
         }
     }
 
-    private func wallpaperGrid(activeID: String) -> some View {
+    private func wallpaperGrid(activeID: String?) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SpacingTokens.xs), count: 3), spacing: SpacingTokens.xs) {
             ForEach(wallpaperCatalog.wallpapers, id: \.id) { wallpaper in
                 KairoMediaChip(
@@ -116,6 +113,46 @@ public struct CanvasSidebarView: View {
                 .onAppear {
                     wallpaperCatalog.loadThumbnailIfNeeded(id: wallpaper.id)
                 }
+            }
+
+            ForEach(recentBackgrounds.urls, id: \.self) { url in
+                let isSelected = style.background.kind == .image
+                    && model.activeCustomImageURL?.standardizedFileURL == url.standardizedFileURL
+
+                KairoMediaChip(
+                    url.lastPathComponent,
+                    ratio: .fourByThree,
+                    titlePlacement: .noTitle,
+                    isSelected: isSelected
+                ) {
+                    if FileManager.default.fileExists(atPath: url.path) {
+                        model.importImageBackground(from: url)
+                    } else {
+                        recentBackgrounds.removeImage(url)
+                        model.postStatus("Image file no longer exists")
+                    }
+                } media: {
+                    ColorTokens.secondary
+                        .overlay {
+                            if let thumb = recentBackgrounds.thumbnails[url] {
+                                Image(nsImage: thumb)
+                                    .resizable()
+                                    .scaledToFill()
+                            }
+                        }
+                        .clipped()
+                }
+                .onAppear {
+                    recentBackgrounds.loadThumbnailIfNeeded(for: url)
+                }
+            }
+
+            KairoGhostActionChip(
+                "Upload image…",
+                icon: .image,
+                ratio: .fourByThree
+            ) {
+                pickImageFile()
             }
         }
     }
@@ -189,31 +226,6 @@ public struct CanvasSidebarView: View {
             )
         }
     }
-
-    /*
-    // Custom image background import API (kept for quick restoration):
-    // - `model.importImageBackground(from: url)` imports a chosen file into `.image(path:)`
-    // - `model.importDesktopWallpaper()` imports the current desktop wallpaper
-    private func imageBackgroundControls(path: String) -> some View {
-        VStack(alignment: .leading, spacing: SpacingTokens.xs) {
-            if !path.isEmpty {
-                Text(URL(fileURLWithPath: path).lastPathComponent)
-                    .font(TypographyTokens.caption)
-                    .foregroundStyle(ColorTokens.contentSecondary)
-                    .lineLimit(1)
-            }
-
-            HStack(spacing: SpacingTokens.xs) {
-                KairoButton("Choose Image…", icon: .image, variant: .secondary, size: .compact) {
-                    pickImageFile()
-                }
-                KairoButton("Desktop", icon: .monitor, variant: .secondary, size: .compact) {
-                    model.importDesktopWallpaper()
-                }
-            }
-        }
-    }
-    */
 
     // MARK: - Frame, Aspect, Device, Crop
 
@@ -422,22 +434,20 @@ public struct CanvasSidebarView: View {
         case .color:
             model.mutateProject(rebuildAudio: false) { $0.style.background = .color(color: KairoHexColor(r: 20, g: 22, b: 28)) }
         case .image:
-            // Restorable later: pickImageFile()
-            break
+            pickImageFile()
         }
     }
 
-    /*
-    // Custom image background picker API (kept for quick restoration):
     private func pickImageFile() {
         let panel = NSOpenPanel()
         panel.title = "Choose Background Image"
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        model.importImageBackground(from: url)
+        if model.importImageBackground(from: url) {
+            recentBackgrounds.recordUploadedImage(url)
+        }
     }
-    */
 
     private func iconForDevice(_ device: KairoDeviceFrame) -> KairoIcon {
         switch device {

@@ -84,6 +84,10 @@ public enum LayoutTokens {
         public static let aspectBoxInset: CGFloat = SpacingTokens.sm
         public static let aspectBoxCornerRadius: CGFloat = SpacingTokens.xxs + 1
         public static let titleSpacing: CGFloat = SpacingTokens.xs
+        public static let ghostBorderWidth: CGFloat = 1
+        public static let ghostDashLength: CGFloat = 4
+        public static let ghostDashGap: CGFloat = 3
+        public static let ghostIconSize: CGFloat = Controls.compactIconSize
     }
 
     public enum RecordingTimer {
@@ -152,7 +156,11 @@ public enum LayoutTokens {
     }
 
     public enum SettingsPanel {
-        public static let contentWidth: CGFloat = 340
+        public static let sidebarWidth: CGFloat = 92
+        public static let sidebarTopInset: CGFloat = SpacingTokens.huge
+        public static let contentWidth: CGFloat = 480
+        public static let windowHeight: CGFloat = 520
+        public static let aboutLogoSize: CGFloat = 40
     }
 
     public enum HintPill {

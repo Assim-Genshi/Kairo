@@ -11,6 +11,7 @@ public enum KairoCommandAction: Hashable, Sendable {
         case openLibrary
         case openRecording
         case openSettings
+        case openAbout
     }
 
     public enum LibraryAction: Hashable, Sendable {

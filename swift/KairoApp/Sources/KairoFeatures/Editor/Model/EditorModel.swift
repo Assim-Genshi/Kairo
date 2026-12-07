@@ -58,6 +58,7 @@ public final class EditorModel {
     public private(set) var whisperModels: [WhisperModelDto] = []
     public private(set) var exportState: EditorExportState = .idle
     public private(set) var exportEstimate: ExportEstimateDto?
+    public private(set) var activeCustomImageURL: URL?
 
     @ObservationIgnored private var handle: EditorHandle?
     @ObservationIgnored private var openTask: Task<Void, Never>?
@@ -682,16 +683,21 @@ public final class EditorModel {
 
     // MARK: - Asset Imports
 
-    public func importImageBackground(from url: URL) {
-        guard let handle else { return }
+    @discardableResult
+    public func importImageBackground(from url: URL) -> Bool {
+        guard let handle else { return false }
+        let standardized = url.standardizedFileURL
         do {
-            let relative = try handle.importAsset(sourcePath: url.path, stem: "background")
+            let relative = try handle.importAsset(sourcePath: standardized.path, stem: "background")
             mutateProject { draft in
                 draft.style.background = .image(path: relative)
             }
+            activeCustomImageURL = standardized
             postStatus("Imported background image")
+            return true
         } catch {
             postStatus("Could not import image: \(error.localizedDescription)")
+            return false
         }
     }
 

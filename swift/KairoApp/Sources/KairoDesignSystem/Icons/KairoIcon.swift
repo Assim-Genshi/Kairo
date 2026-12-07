@@ -8,6 +8,7 @@ import Foundation
 /// 2. Run `./scripts/sync-icons.sh` to bake crisp template PNGs for all 4 variants.
 public enum KairoIcon: String, CaseIterable, Hashable, Sendable {
     case appWindowMac = "app-window-mac"
+    case appearance
     case arrowLeftRight = "arrow-left-right"
     case arrowUpDown = "arrow-up-down"
     case ban
@@ -30,9 +31,11 @@ public enum KairoIcon: String, CaseIterable, Hashable, Sendable {
     case externalLink = "external-link"
     case eyeOff = "eye-off"
     case film
+    case flower
     case folderOpen = "folder-open"
     case fullscreen
     case image
+    case info
     case keyboard
     case laptop
     case layoutPanelLeft = "layout-panel-left"

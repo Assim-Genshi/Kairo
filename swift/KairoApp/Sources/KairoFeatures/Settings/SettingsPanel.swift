@@ -1,22 +1,25 @@
 import AppKit
 import KairoDesignSystem
 
-/// Titled settings panel styled seamlessly with Kairo's adaptive surface background.
-final class SettingsPanel: NSPanel {
+/// Borderless-titlebar Settings window styled with Kairo's adaptive secondary surface background
+/// and positioned traffic lights managed by `Lights`.
+final class SettingsPanel: NSWindow {
     init(contentRect: NSRect) {
         super.init(
             contentRect: contentRect,
-            styleMask: [.titled, .closable],
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
 
         title = SettingsCopy.windowTitle
+        titleVisibility = .hidden
         titlebarAppearsTransparent = true
+        toolbar = nil
+        isOpaque = true
         isMovableByWindowBackground = true
         isReleasedWhenClosed = false
-        hidesOnDeactivate = false
-        backgroundColor = NSColor(ColorTokens.primary)
+        backgroundColor = NSColor(ColorTokens.secondary)
     }
 
     override var canBecomeKey: Bool { true }

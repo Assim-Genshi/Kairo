@@ -20,4 +20,33 @@ public enum SettingsCopy {
     public static let appIconLight = "Light"
     public static let appIconLightFlat = "Flat"
     public static let appIconDark = "Dark"
+
+    public static let tabGeneral = "General"
+    public static let tabAppearance = "Appearance"
+    public static let tabAbout = "About"
+
+    public static let appearanceInterfaceSectionTitle = "Interface"
+    public static let appearanceIconsSectionTitle = "Icons"
+    public static let themeDescription = "Match macOS or lock light and dark mode."
+    public static let translucentDescription = "Blend window backdrops with behind-window blur."
+    public static let canvasDotsDescription = "Show the dot grid behind the editor and library."
+    public static let iconVariantDescription = "Choose the line and fill style for UI icons."
+    public static let appIconDescription = "Select the Kairo icon style shown in your Dock."
+
+    public static let generalEmptyTitle = "General"
+    public static let generalEmptyMessage = "General settings will appear here."
+
+    public static let aboutAppName = "Kairo"
+    public static let aboutBetaBadge = "Beta"
+    public static let aboutTagline = "Native macOS screen recorder and product-video editor."
+    public static let aboutVersionSectionTitle = "Version & Build"
+    public static let aboutVersionLabel = "Version"
+    public static let aboutBuildLabel = "Build"
+    public static let aboutPlatformLabel = "Platform"
+    public static let aboutPlatformValue = "macOS 14.0+"
+    public static let aboutLicenseSectionTitle = "License"
+    public static let aboutLicenseText = "Dual-licensed under MIT OR Apache-2.0."
+    public static let aboutGitHubLinkTitle = "GitHub"
+    public static let aboutIssueLinkTitle = "Report an Issue"
+    public static let aboutCreditsSectionTitle = "Credits"
 }

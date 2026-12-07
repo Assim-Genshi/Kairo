@@ -5,6 +5,7 @@ import SwiftUI
 public struct KairoIconChip: View {
     private let title: String
     private let icon: KairoIcon
+    private let variant: KairoIconVariant?
     private let ratio: KairoChipRatio
     private let titlePlacement: KairoChipTitlePlacement
     private let isSelected: Bool
@@ -15,6 +16,7 @@ public struct KairoIconChip: View {
     public init(
         _ title: String,
         icon: KairoIcon,
+        variant: KairoIconVariant? = nil,
         ratio: KairoChipRatio = .square,
         titlePlacement: KairoChipTitlePlacement = .outside,
         isSelected: Bool,
@@ -22,6 +24,7 @@ public struct KairoIconChip: View {
     ) {
         self.title = title
         self.icon = icon
+        self.variant = variant
         self.ratio = ratio
         self.titlePlacement = titlePlacement
         self.isSelected = isSelected
@@ -38,15 +41,15 @@ public struct KairoIconChip: View {
             action: action
         ) { selected, hovered in
             ZStack {
-                KairoIconView(icon, size: LayoutTokens.Chip.iconSize)
+                KairoIconView(icon, size: LayoutTokens.Chip.iconSize, variant: variant)
                     .foregroundStyle(isEnabled ? ColorTokens.contentSecondary : ColorTokens.contentDimmed)
                     .opacity(isEnabled && (selected || hovered) ? 0.0 : 1.0)
 
-                KairoIconView(icon, size: LayoutTokens.Chip.iconSize)
+                KairoIconView(icon, size: LayoutTokens.Chip.iconSize, variant: variant)
                     .foregroundStyle(ColorTokens.contentPrimary)
                     .opacity(isEnabled && !selected && hovered ? 1.0 : 0.0)
 
-                KairoIconView(icon, size: LayoutTokens.Chip.iconSize)
+                KairoIconView(icon, size: LayoutTokens.Chip.iconSize, variant: variant)
                     .foregroundStyle(ColorTokens.contentPrimary)
                     .opacity(isEnabled && selected ? 1.0 : 0.0)
             }

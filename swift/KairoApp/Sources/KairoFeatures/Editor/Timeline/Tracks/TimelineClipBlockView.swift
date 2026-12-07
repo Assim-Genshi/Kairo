@@ -217,22 +217,22 @@ public struct TimelineClipBlockView: View {
         }
         .frame(width: width, height: height)
         .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+        .kairoDepthShade(cornerRadius: cornerRadius)
         .overlay {
-            ZStack {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        ColorTokens.borderPrimary.opacity(isSelected ? 0.0 : 1.0),
-                        lineWidth: BorderTokens.hairlineBorder
-                    )
-
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        ColorTokens.accentPrimary.opacity(isSelected ? 1.0 : 0.0),
-                        lineWidth: BorderTokens.selectedBorder
-                    )
-            }
-            .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isSelected)
-            .allowsHitTesting(false)
+            Color.clear
+                .kairoReflectionBorder(
+                    cornerRadius: cornerRadius,
+                    isVisible: !isSelected
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            ColorTokens.accentPrimary.opacity(isSelected ? 1.0 : 0.0),
+                            lineWidth: BorderTokens.selectedBorder
+                        )
+                }
+                .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isSelected)
+                .allowsHitTesting(false)
         }
         .onHover { hovering in
             isHovered = hovering

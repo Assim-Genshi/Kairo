@@ -8,8 +8,10 @@ public enum KairoBrandAssets {
     private static let logoResourceName = "kairo-logo"
     private static let logoSubdirectory = "Assets"
     private static let appIconsSubdirectory = "Assets/icons"
+    private static let appIconPreviewResourceName = "icon_32x32@2x"
 
     private static var appIconCache: [KairoAppIconVariant: NSImage] = [:]
+    private static var appIconPreviewCache: [KairoAppIconVariant: NSImage] = [:]
     private static var logoCache: [CGFloat: NSImage] = [:]
 
     /// Returns the bundled macOS `.icns` image for the given app icon variant.
@@ -30,9 +32,27 @@ public enum KairoBrandAssets {
         return image
     }
 
+    /// Returns the bundled `icon_32x32@2x.png` thumbnail from the variant's `.iconset` directory.
+    public static func appIconPreviewImage(for variant: KairoAppIconVariant) -> NSImage? {
+        if let cached = appIconPreviewCache[variant] {
+            return cached
+        }
+        guard let url = Bundle.module.url(
+            forResource: appIconPreviewResourceName,
+            withExtension: "png",
+            subdirectory: "\(appIconsSubdirectory)/\(variant.assetName).iconset"
+        ),
+            let image = NSImage(contentsOf: url)
+        else {
+            return nil
+        }
+        appIconPreviewCache[variant] = image
+        return image
+    }
+
     /// Returns a crisp vector template `NSImage` rendered from `Assets/kairo-logo.svg`
-    /// for use in the macOS menu bar status item.
-    public static func statusBarLogoImage(size: CGFloat = LayoutTokens.MenuBar.iconSize) -> NSImage? {
+    /// at the requested square point size.
+    public static func logoImage(size: CGFloat) -> NSImage? {
         if let cached = logoCache[size] {
             return cached.copy() as? NSImage ?? cached
         }
@@ -50,5 +70,11 @@ public enum KairoBrandAssets {
         }
         logoCache[size] = image
         return image.copy() as? NSImage ?? image
+    }
+
+    /// Returns a crisp vector template `NSImage` rendered from `Assets/kairo-logo.svg`
+    /// for use in the macOS menu bar status item.
+    public static func statusBarLogoImage(size: CGFloat = LayoutTokens.MenuBar.iconSize) -> NSImage? {
+        logoImage(size: size)
     }
 }

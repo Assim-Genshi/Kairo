@@ -22,11 +22,17 @@ struct KairoApp: App {
         let openLibrary = KairoCommandCatalog.command(for: .windowOpenLibrary)
         let openRecording = KairoCommandCatalog.command(for: .windowOpenRecording)
         let openSettings = KairoCommandCatalog.command(for: .windowOpenSettings)
+        let openAbout = KairoCommandCatalog.command(for: .windowOpenAbout)
 
         Settings {
             EmptyView()
         }
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button(openAbout.resolvedMenuTitle()) {
+                    KairoCommandDispatcher.shared.dispatch(.windowOpenAbout)
+                }
+            }
             CommandGroup(replacing: .newItem) {
                 Button(openLibrary.resolvedMenuTitle()) {
                     KairoCommandDispatcher.shared.dispatch(.windowOpenLibrary)

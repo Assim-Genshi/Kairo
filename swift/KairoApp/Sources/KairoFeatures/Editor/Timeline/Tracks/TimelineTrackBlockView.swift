@@ -266,22 +266,24 @@ public struct TimelineTrackBlockView: View {
         }
         .frame(width: width, height: height)
         .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+        .kairoDepthShade(cornerRadius: cornerRadius)
         .overlay {
-            ZStack {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        ColorTokens.borderPrimary.opacity(isSelected ? 0.0 : 1.0),
-                        lineWidth: BorderTokens.hairlineBorder
-                    )
-
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        selectedBorderColor.opacity(isSelected ? 1.0 : 0.0),
-                        lineWidth: BorderTokens.selectedBorder
-                    )
-            }
-            .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isSelected)
-            .allowsHitTesting(false)
+            Color.clear
+                .kairoReflectionBorder(
+                    cornerRadius: cornerRadius,
+                    top: SolidStyleTokens.accentReflectionTop,
+                    bottom: SolidStyleTokens.accentReflectionBottom,
+                    isVisible: !isSelected
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            selectedBorderColor.opacity(isSelected ? 1.0 : 0.0),
+                            lineWidth: BorderTokens.selectedBorder
+                        )
+                }
+                .animation(reduceMotion ? nil : AnimationTokens.colorTransition, value: isSelected)
+                .allowsHitTesting(false)
         }
         .opacity(isDimmed ? OpacityTokens.disabled : 1.0)
         .onHover { hovering in

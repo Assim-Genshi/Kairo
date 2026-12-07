@@ -51,6 +51,9 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
                 openSettings: { [weak self] in
                     self?.openSettings()
                 },
+                openAbout: { [weak self] in
+                    self?.openAbout()
+                },
                 quit: {
                     NSApp.terminate(nil)
                 }
@@ -109,13 +112,17 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    func openSettings() {
+    func openSettings(tab: SettingsTab? = nil) {
         let controller = settingsController ?? {
             let created = SettingsPanelController(themeModel: themeModel)
             settingsController = created
             return created
         }()
-        controller.show()
+        controller.show(tab: tab)
+    }
+
+    func openAbout() {
+        openSettings(tab: .about)
     }
 
     func openLibrary() {
