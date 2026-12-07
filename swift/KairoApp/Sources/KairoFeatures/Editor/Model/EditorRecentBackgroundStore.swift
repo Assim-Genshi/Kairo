@@ -14,9 +14,13 @@ public final class EditorRecentBackgroundStore {
 
     public private(set) var urls: [URL] = []
     public private(set) var thumbnails: [URL: NSImage] = [:]
+    public private(set) var desktopWallpaperURL: URL?
+    public private(set) var desktopWallpaperThumbnail: NSImage?
 
     @ObservationIgnored private let userDefaults: UserDefaults
     @ObservationIgnored private var loadingURLs: Set<URL> = []
+    @ObservationIgnored private var loadedDesktopURL: URL?
+    @ObservationIgnored private var isLoadingDesktop = false
 
     public init(userDefaults: UserDefaults = .standard) {
         self.userDefaults = userDefaults
@@ -87,6 +91,38 @@ public final class EditorRecentBackgroundStore {
                         cgImage: cgImage,
                         size: NSSize(width: cgImage.width, height: cgImage.height)
                     )
+                }
+            }
+        }
+    }
+
+    public func loadDesktopWallpaperIfNeeded() {
+        let screen = NSScreen.main ?? NSScreen.screens.first
+        let currentURL = screen.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) }?.standardizedFileURL
+        desktopWallpaperURL = currentURL
+        guard let currentURL else {
+            loadedDesktopURL = nil
+            desktopWallpaperThumbnail = nil
+            return
+        }
+        guard loadedDesktopURL != currentURL || desktopWallpaperThumbnail == nil, !isLoadingDesktop else {
+            return
+        }
+        isLoadingDesktop = true
+
+        Task.detached(priority: .utility) {
+            let cgImage = Self.makeThumbnailCGImage(for: currentURL)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.isLoadingDesktop = false
+                self.loadedDesktopURL = currentURL
+                if let cgImage {
+                    self.desktopWallpaperThumbnail = NSImage(
+                        cgImage: cgImage,
+                        size: NSSize(width: cgImage.width, height: cgImage.height)
+                    )
+                } else {
+                    self.desktopWallpaperThumbnail = nil
                 }
             }
         }

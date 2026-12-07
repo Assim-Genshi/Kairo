@@ -37,10 +37,27 @@ public final class EditorModel {
         }
     }
     public var activeTab: EditorSidebarTab = .canvas
-    public var isCropMode: Bool = false
+    public var isCropMode: Bool = false {
+        didSet {
+            if isCropMode {
+                isCommandBarPresented = false
+            }
+        }
+    }
     public var timelineZoom: Double = 1.0
     public var isFreshRecording: Bool
-    public var showExportSheet: Bool = false
+    public var showExportSheet: Bool = false {
+        didSet {
+            if showExportSheet {
+                isCommandBarPresented = false
+            }
+        }
+    }
+    public var isCommandBarPresented: Bool = false
+
+    public func toggleCommandBar() {
+        isCommandBarPresented.toggle()
+    }
 
     public private(set) var statusMessage: String?
     public private(set) var exposures: [ExposureDto] = []

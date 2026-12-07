@@ -115,6 +115,25 @@ public struct CanvasSidebarView: View {
                 }
             }
 
+            let isDesktopSelected = style.background.kind == .image
+                && recentBackgrounds.desktopWallpaperURL != nil
+                && model.activeCustomImageURL?.standardizedFileURL == recentBackgrounds.desktopWallpaperURL?.standardizedFileURL
+
+            KairoMediaChip(
+                "Desktop Wallpaper",
+                ratio: .fourByThree,
+                titlePlacement: .noTitle,
+                isSelected: isDesktopSelected
+            ) {
+                model.importDesktopWallpaper()
+                recentBackgrounds.loadDesktopWallpaperIfNeeded()
+            } media: {
+                desktopWallpaperChipMedia
+            }
+            .onAppear {
+                recentBackgrounds.loadDesktopWallpaperIfNeeded()
+            }
+
             ForEach(recentBackgrounds.urls, id: \.self) { url in
                 let isSelected = style.background.kind == .image
                     && model.activeCustomImageURL?.standardizedFileURL == url.standardizedFileURL
@@ -446,6 +465,37 @@ public struct CanvasSidebarView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         if model.importImageBackground(from: url) {
             recentBackgrounds.recordUploadedImage(url)
+        }
+    }
+
+    @ViewBuilder
+    private var desktopWallpaperChipMedia: some View {
+        if let thumb = recentBackgrounds.desktopWallpaperThumbnail {
+            ColorTokens.secondary
+                .overlay {
+                    Image(nsImage: thumb)
+                        .resizable()
+                        .scaledToFill()
+                }
+                .clipped()
+                .overlay(alignment: .bottomTrailing) {
+                    KairoIconView(.monitor, size: LayoutTokens.Controls.compactIconSize - SpacingTokens.xs)
+                        .foregroundStyle(Color.white)
+                        .padding(SpacingTokens.xxs)
+                        .background(ColorTokens.pickerDim)
+                        .clipShape(.rect(cornerRadius: RadiusTokens.xs, style: .continuous))
+                        .padding(SpacingTokens.xs)
+                }
+        } else {
+            ColorTokens.secondary
+                .overlay {
+                    VStack(spacing: SpacingTokens.xxs) {
+                        KairoIconView(.monitor, size: LayoutTokens.Chip.ghostIconSize)
+                        Text("Desktop")
+                            .font(TypographyTokens.caption)
+                    }
+                    .foregroundStyle(ColorTokens.contentSecondary)
+                }
         }
     }
 

@@ -249,4 +249,18 @@ final class KairoFeaturesTests: XCTestCase {
         KairoShortcuts.migrateLegacyANSIDefaultsIfNeeded(userDefaults: defaults)
         XCTAssertEqual(defaults.integer(forKey: "kairo.shortcuts.layoutDefaultsVersion"), 2)
     }
+
+    func testCommandBarShortcutAndFeaturedDefaults() {
+        let commandBar = KairoCommandCatalog.command(for: .editorCommandBar)
+        XCTAssertEqual(commandBar.scope, .editor)
+        XCTAssertEqual(commandBar.shortcutName?.defaultShortcut?.displayString, "⌘K")
+        XCTAssertEqual(commandBar.shortcutName?.defaultShortcut?.swiftUIKeyEquivalent, KeyEquivalent("k"))
+
+        let featured = KairoCommandCatalog.featuredCommands()
+        XCTAssertFalse(featured.isEmpty)
+        XCTAssertTrue(featured.contains { $0.id == .timelineAddZoom })
+        XCTAssertTrue(featured.contains { $0.id == .timelineSplitAtPlayhead })
+        XCTAssertTrue(featured.contains { $0.id == .editorExport })
+        XCTAssertFalse(featured.contains { $0.id == .editorCommandBar })
+    }
 }

@@ -35,6 +35,7 @@ public struct EditorTitleBarView: View {
 
     public var body: some View {
         let openLibraryCommand = KairoCommandCatalog.command(for: .windowOpenLibrary)
+        let commandBarCommand = KairoCommandCatalog.command(for: .editorCommandBar)
         let exportCommand = KairoCommandCatalog.command(for: .editorExport)
 
         HStack(spacing: SpacingTokens.sm) {
@@ -70,8 +71,16 @@ public struct EditorTitleBarView: View {
 
             Spacer(minLength: SpacingTokens.md)
 
-            // Right: Presets + Export
+            // Right: Command Bar + Presets + Export
             HStack(spacing: SpacingTokens.xs) {
+                KairoButton(
+                    iconOnlyCommand: commandBarCommand,
+                    variant: .secondary,
+                    size: .compact
+                ) {
+                    KairoCommandDispatcher.shared.dispatch(commandBarCommand.id, editorModel: model)
+                }
+
                 EditorPresetsMenuView(model: model)
 
                 KairoButton(

@@ -19,6 +19,7 @@ public enum KairoCommandAction: Hashable, Sendable {
     }
 
     public enum EditorAction: Hashable, Sendable {
+        case toggleCommandBar
         case undo
         case redo
         case save

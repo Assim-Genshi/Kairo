@@ -193,4 +193,48 @@ final class KairoDesignSystemTests: XCTestCase {
             XCTAssertGreaterThan(icon?.representations.count ?? 0, 0)
         }
     }
+
+    @MainActor
+    func testCommandBarRendersInLightAndDarkAppearances() {
+        let items: [KairoCommandBarItem] = [
+            KairoCommandBarItem(
+                id: "timeline.add-zoom",
+                title: "Zoom",
+                subtitle: "Add zoom at playhead",
+                categoryTitle: "Timeline",
+                icon: .zoomIn
+            ),
+            KairoCommandBarItem(
+                id: "editor.export",
+                title: "Export",
+                subtitle: "Export video or GIF",
+                categoryTitle: "Editor",
+                icon: .download,
+                shortcutDisplay: "⌘E"
+            ),
+        ]
+
+        for scheme in [ColorScheme.light, .dark] {
+            for candidateItems in [items, []] {
+                let view = KairoCommandBarView(
+                    query: .constant(candidateItems.isEmpty ? "zzz" : ""),
+                    items: candidateItems,
+                    sectionTitle: candidateItems.isEmpty ? nil : "Suggested",
+                    onSelect: { _ in },
+                    onDismiss: {}
+                )
+                .preferredColorScheme(scheme)
+
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 2.0
+                let cgImage = renderer.cgImage
+                XCTAssertNotNil(cgImage, "Expected rendered CGImage for KairoCommandBarView in \(scheme)")
+                let hasVisiblePixels = cgImage.flatMap { image -> Bool? in
+                    guard let data = image.dataProvider?.data as Data? else { return false }
+                    return data.contains { $0 != 0 }
+                } ?? false
+                XCTAssertTrue(hasVisiblePixels)
+            }
+        }
+    }
 }

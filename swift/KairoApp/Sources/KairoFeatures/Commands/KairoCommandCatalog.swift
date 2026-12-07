@@ -92,6 +92,17 @@ public enum KairoCommandCatalog {
 
         // MARK: - Editor
         KairoCommand(
+            id: .editorCommandBar,
+            title: "Command Bar",
+            subtitle: "Search and run commands",
+            icon: .search,
+            shortcutName: .editorCommandBar,
+            category: .editor,
+            scope: .editor,
+            keywords: ["command", "palette", "search", "actions", "shortcuts"],
+            action: .editor(.toggleCommandBar)
+        ),
+        KairoCommand(
             id: .editorUndo,
             title: "Undo",
             subtitle: "Undo",
@@ -362,6 +373,25 @@ public enum KairoCommandCatalog {
     /// Returns all commands belonging to the specified scope in catalog order.
     public static func commands(inScope scope: KairoCommandScope) -> [KairoCommand] {
         all.filter { $0.scope == scope }
+    }
+
+    /// Curated default commands shown when the Editor Command Bar opens with an empty search query.
+    public static let featuredEditorCommandIDs: [KairoCommandID] = [
+        .timelineAddZoom,
+        .timelineSplitAtPlayhead,
+        .timelineAddMask,
+        .timelineAddLayout,
+        .editorExport,
+        .editorSave,
+        .editorUndo,
+        .editorRedo,
+        .windowOpenSettings,
+        .windowOpenLibrary,
+    ]
+
+    /// Returns the curated default commands in display order.
+    public static func featuredCommands(for ids: [KairoCommandID] = featuredEditorCommandIDs) -> [KairoCommand] {
+        ids.map(command(for:))
     }
 
     /// Returns all commands belonging to the specified category in catalog order.

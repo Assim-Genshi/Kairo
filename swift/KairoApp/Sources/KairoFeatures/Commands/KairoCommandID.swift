@@ -14,6 +14,7 @@ public enum KairoCommandID: String, CaseIterable, Hashable, Codable, Sendable {
     case libraryNewRecording = "library.new-recording"
 
     // Editor
+    case editorCommandBar = "editor.command-bar"
     case editorUndo = "editor.undo"
     case editorRedo = "editor.redo"
     case editorSave = "editor.save"

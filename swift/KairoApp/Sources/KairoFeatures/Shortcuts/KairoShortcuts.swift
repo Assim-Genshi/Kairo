@@ -23,6 +23,7 @@ public enum KairoShortcuts {
         .appQuit,
 
         // Editor
+        .editorCommandBar,
         .editorUndo,
         .editorRedo,
         .editorSave,
@@ -122,6 +123,10 @@ extension KeyboardShortcuts.Name {
     )
 
     // MARK: - Editor
+    public static let editorCommandBar = Self(
+        "editor.command-bar",
+        default: KairoShortcuts.layoutShortcut("k", fallbackKey: .k, modifiers: .command)
+    )
     public static let editorUndo = Self(
         "editor.undo",
         default: KairoShortcuts.layoutShortcut("z", fallbackKey: .z, modifiers: .command)

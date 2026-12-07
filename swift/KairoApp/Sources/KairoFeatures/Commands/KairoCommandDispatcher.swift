@@ -87,6 +87,8 @@ public final class KairoCommandDispatcher {
         case .editor(let editorAction):
             guard let editorModel else { return false }
             switch editorAction {
+            case .toggleCommandBar:
+                editorModel.toggleCommandBar()
             case .undo:
                 editorModel.undo()
             case .redo:
