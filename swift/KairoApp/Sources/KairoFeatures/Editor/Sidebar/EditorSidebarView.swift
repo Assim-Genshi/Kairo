@@ -27,7 +27,7 @@ public struct EditorSidebarView: View {
             inspectorContent
         }
         .kairoFloatingPanel()
-        .padding(LayoutTokens.FloatingPanel.outerPadding)
+        .padding([.leading, .trailing, .bottom], LayoutTokens.FloatingPanel.outerPadding)
         .frame(width: LayoutTokens.Editor.sidebarTotalWidth)
         .frame(maxHeight: .infinity)
     }

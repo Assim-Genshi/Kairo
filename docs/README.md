@@ -13,7 +13,7 @@ Documentation for `KairoDesignSystem` (`swift/KairoApp/Sources/KairoDesignSystem
 
 | Component | Purpose | Doc |
 | --- | --- | --- |
-| `KairoIconView` | Renders bundled Kubai SVG icons as template images | [kairo-icon.md](components/kairo-icon.md) |
+| `KairoIconView` | Renders locally pre-baked Kubai Line template icons across all 4 variants | [kairo-icon.md](components/kairo-icon.md) |
 | `KairoButton` | Primary and secondary action buttons (labeled or 1:1 icon-only) | [kairo-button.md](components/kairo-button.md) |
 | `KairoSegmentedTabs` | Multi-option segmented tab switcher (labeled or icon-only, optional `onReselect`) | [kairo-segmented-tabs.md](components/kairo-segmented-tabs.md) |
 | `KairoSwitch` | Button-styled on/off toggle (standalone or embedded 1:1) | [kairo-switch.md](components/kairo-switch.md) |

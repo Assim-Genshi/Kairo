@@ -2,8 +2,8 @@ import SwiftUI
 import KairoDesignSystem
 
 /// Floating bottom recording bar.
-/// - Idle:      `[Handle] [Source Tabs] | [Mic + System Audio] | [Cancel] [Start Recording]`
-/// - Recording: `[Handle] [• 03:15 Timer] [Pause Switch] | [Cancel] [Stop]`
+/// - Idle:      `[Handle] [Source Tabs] | [Mic + System Audio] | [Close] [Start Recording]`
+/// - Recording: `[Handle] [• 03:15 Timer] [Pause Switch] | [Close] [Stop]`
 public struct RecordingToolbarView: View {
     @Bindable var model: RecordingToolbarModel
 

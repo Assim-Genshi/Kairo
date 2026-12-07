@@ -17,10 +17,6 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
     private let globalShortcutCoordinator = KairoGlobalShortcutCoordinator()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Begin decoding KubaiIcons' 5 MB vector catalog off the main thread immediately
-        // so the floating recording toolbar appears without waiting on JSON decompression.
-        KairoIconCatalogLoader.shared.prepareAsync()
-
         NSApp.setActivationPolicy(.regular)
         KairoShortcuts.migrateLegacyANSIDefaultsIfNeeded()
         themeModel.applyTheme()

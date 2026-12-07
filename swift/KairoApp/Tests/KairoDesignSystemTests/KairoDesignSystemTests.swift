@@ -5,21 +5,28 @@ import XCTest
 
 final class KairoDesignSystemTests: XCTestCase {
     @MainActor
-    func testAllKubaiIconsLoadAsTemplateImages() {
+    func testAllKairoIconsHaveBakedTemplateAssets() {
         XCTAssertFalse(KairoIcon.allCases.isEmpty)
-        for icon in KairoIcon.allCases.prefix(50) {
-            let image = KairoIconCache.shared.image(for: icon)
-            XCTAssertNotNil(image, "Expected native Kubai image for \(icon.rawValue)")
-            XCTAssertTrue(image?.isTemplate == true, "Expected template tinting on \(icon.rawValue)")
-        }
-        for icon in [KairoIcon.video, .record, .repeat] {
-            let image = KairoIconCache.shared.image(for: icon)
-            XCTAssertNotNil(image)
-            let hasOpaquePixels = image?.cgImage(forProposedRect: nil, context: nil, hints: nil).map { cgImage -> Bool in
-                guard let data = cgImage.dataProvider?.data as Data? else { return false }
-                return data.contains { $0 != 0 }
-            } ?? false
-            XCTAssertTrue(hasOpaquePixels, "Expected non-empty rendered strokes for \(icon.rawValue)")
+        for icon in KairoIcon.allCases {
+            for variant in KairoIconVariant.allCases {
+                let image = KairoIconCache.shared.image(for: icon, variant: variant)
+                XCTAssertNotNil(
+                    image,
+                    "Missing baked icon asset for '\(icon.rawValue)' (\(variant.rawValue)). Run ./scripts/sync-icons.sh."
+                )
+                XCTAssertTrue(
+                    image?.isTemplate == true,
+                    "Expected template tinting on '\(icon.rawValue)' (\(variant.rawValue))"
+                )
+                let hasOpaquePixels = image?.cgImage(forProposedRect: nil, context: nil, hints: nil).map { cgImage -> Bool in
+                    guard let data = cgImage.dataProvider?.data as Data? else { return false }
+                    return data.contains { $0 != 0 }
+                } ?? false
+                XCTAssertTrue(
+                    hasOpaquePixels,
+                    "Expected non-empty rendered pixels for '\(icon.rawValue)' (\(variant.rawValue))"
+                )
+            }
         }
     }
 

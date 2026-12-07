@@ -52,8 +52,8 @@ public enum RecordingToolbarCatalog {
         ),
         RecordingToolbarCommand(
             id: .cancel,
-            title: "Cancel",
-            subtitle: "Cancel or hide recording toolbar",
+            title: "Close",
+            subtitle: "Close or hide recording toolbar",
             icon: .x,
             action: .cancel
         ),

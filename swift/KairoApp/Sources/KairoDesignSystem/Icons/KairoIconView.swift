@@ -1,25 +1,23 @@
-import KubaiIcons
 import SwiftUI
 
-/// Renders a native Kubai Line Icon tinted by the active `foregroundStyle`.
+/// Renders a locally baked Kubai Line icon tinted by the active `foregroundStyle`.
 ///
-/// Uses `KairoIconCache` to serve cached template bitmaps instead of recreating
-/// `TimelineView` + `Canvas` per icon render, and preserves exact layout bounds while
-/// `KairoIconCatalogLoader` decodes the vector catalog asynchronously on startup.
+/// Icons are pre-baked as high-DPI template PNGs in `KairoDesignSystem/Resources/Icons/`
+/// via `./scripts/sync-icons.sh`, so they render immediately on the first frame with
+/// zero runtime JSON catalog decoding.
 public struct KairoIconView: View {
     public let icon: KairoIcon
     public let size: CGFloat
     public let strokeWidth: Double
-    public let variant: KubaiLineVariant?
+    public let variant: KairoIconVariant?
 
     @Environment(\.kairoIconVariant) private var environmentVariant
-    private let catalogLoader = KairoIconCatalogLoader.shared
 
     public init(
         _ icon: KairoIcon,
         size: CGFloat = LayoutTokens.Controls.regularIconSize,
         strokeWidth: Double = 1.75,
-        variant: KubaiLineVariant? = nil
+        variant: KairoIconVariant? = nil
     ) {
         self.icon = icon
         self.size = size
@@ -27,37 +25,24 @@ public struct KairoIconView: View {
         self.variant = variant
     }
 
-    private var resolvedVariant: KubaiLineVariant {
+    private var resolvedVariant: KairoIconVariant {
         variant ?? environmentVariant
     }
 
     public var body: some View {
         Group {
-            if catalogLoader.isWarmingAsync {
-                Color.clear
-            } else if let cached = KairoIconCache.shared.image(
+            if let image = KairoIconCache.shared.image(
                 for: icon,
                 size: size,
                 strokeWidth: strokeWidth,
                 variant: resolvedVariant
             ) {
-                Image(nsImage: cached)
+                Image(nsImage: image)
                     .renderingMode(.template)
                     .resizable()
                     .interpolation(.high)
             } else {
-                Rectangle()
-                    .fill(.foreground)
-                    .mask {
-                        KubaiLineIcon(
-                            icon,
-                            progress: 0,
-                            size: size,
-                            strokeWidth: strokeWidth,
-                            variant: resolvedVariant,
-                            color: .black
-                        )
-                    }
+                Color.clear
             }
         }
         .frame(width: size, height: size)

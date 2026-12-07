@@ -1,5 +1,5 @@
 {
-  "originHash" : "6e9c70eeabb0d6e2be2c37a66015c24e6b598acf37d9db6c6bdaf5c0a05517b2",
+  "originHash" : "8e3b3ba02a353b8e75ec9c8ab46dc249062a35c493bf5c784f7398bdd360d9e8",
   "pins" : [
     {
       "identity" : "keyboardshortcuts",
@@ -8,15 +8,6 @@
       "state" : {
         "revision" : "045cf174010beb335fa1d2567d18c057b8787165",
         "version" : "2.3.0"
-      }
-    },
-    {
-      "identity" : "kubai-icons-swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/kubai087/kubai-icons-swift",
-      "state" : {
-        "revision" : "4b6d3538b87da05ab5b00a0fbe08c1d42b33697f",
-        "version" : "0.21.0"
       }
     }
   ],

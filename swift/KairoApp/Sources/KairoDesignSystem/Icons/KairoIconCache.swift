@@ -1,85 +1,70 @@
 import AppKit
-import KubaiIcons
-import SwiftUI
+import Foundation
 
-/// In-memory cache for Kubai Line Icons rendered as template `NSImage`s for both AppKit
-/// surfaces (e.g. menu bar) and fast static SwiftUI `KairoIconView` rendering.
+/// In-memory cache loading Kairo's pre-baked high-DPI Kubai Line template PNGs
+/// from `KairoDesignSystem`'s `Resources/Icons` bundle with zero runtime JSON decoding.
 @MainActor
 public final class KairoIconCache {
     public static let shared = KairoIconCache()
 
-    private struct CacheKey: Hashable {
+    private struct AssetKey: Hashable {
         let icon: KairoIcon
-        let size: CGFloat
-        let strokeWidth: Double
-        let variant: KubaiLineVariant
-        let scale: CGFloat
+        let variant: KairoIconVariant
     }
 
-    private var cache: [CacheKey: NSImage] = [:]
+    private struct SizedKey: Hashable {
+        let icon: KairoIcon
+        let variant: KairoIconVariant
+        let size: CGFloat
+    }
+
+    private var baseCGImageCache: [AssetKey: CGImage] = [:]
+    private var sizedImageCache: [SizedKey: NSImage] = [:]
 
     private init() {}
 
-    /// Renders (or returns cached) template `NSImage` for a Kubai icon.
+    /// Loads (or returns cached) template `NSImage` for a locally baked Kubai Line icon.
     public func image(
         for icon: KairoIcon,
         size: CGFloat = LayoutTokens.Controls.regularIconSize,
         strokeWidth: Double = 1.75,
-        variant: KubaiLineVariant = .fill
+        variant: KairoIconVariant = .fill
     ) -> NSImage? {
-        let scale = NSScreen.main?.backingScaleFactor ?? 2.0
-        let key = CacheKey(
-            icon: icon,
-            size: size,
-            strokeWidth: strokeWidth,
-            variant: variant,
-            scale: scale
-        )
-        if let cached = cache[key] {
+        let _ = strokeWidth
+        let sizedKey = SizedKey(icon: icon, variant: variant, size: size)
+        if let cached = sizedImageCache[sizedKey] {
             return cached
         }
 
-        let image: NSImage?
-        switch variant {
-        case .outline, .fill:
-            let renderer = ImageRenderer(
-                content: KubaiLineIcon(
-                    icon,
-                    progress: 0,
-                    size: size,
-                    strokeWidth: strokeWidth,
-                    variant: variant,
-                    color: .black
-                )
-            )
-            renderer.scale = scale
-            image = renderer.nsImage
-        case .lineDuo, .solidTint:
-            let renderer = ImageRenderer(
-                content: KubaiLineIcon(
-                    icon,
-                    progress: 0,
-                    size: size,
-                    strokeWidth: strokeWidth,
-                    variant: variant,
-                    color: .white,
-                    background: .black
-                )
-                .luminanceToAlpha()
-            )
-            renderer.scale = scale
-            image = renderer.nsImage
-        }
-
-        KairoIconCatalogLoader.shared.markReadySynchronously()
-
-        guard let image else {
+        guard let cgImage = loadBaseCGImage(for: icon, variant: variant) else {
             return nil
         }
 
-        image.size = NSSize(width: size, height: size)
+        let image = NSImage(cgImage: cgImage, size: NSSize(width: size, height: size))
         image.isTemplate = true
-        cache[key] = image
+        sizedImageCache[sizedKey] = image
         return image
+    }
+
+    private func loadBaseCGImage(for icon: KairoIcon, variant: KairoIconVariant) -> CGImage? {
+        let assetKey = AssetKey(icon: icon, variant: variant)
+        if let cached = baseCGImageCache[assetKey] {
+            return cached
+        }
+
+        guard let url = Bundle.module.url(
+            forResource: icon.rawValue,
+            withExtension: "png",
+            subdirectory: "Icons/\(variant.rawValue)"
+        ),
+            let data = try? Data(contentsOf: url),
+            let rep = NSBitmapImageRep(data: data),
+            let cgImage = rep.cgImage
+        else {
+            return nil
+        }
+
+        baseCGImageCache[assetKey] = cgImage
+        return cgImage
     }
 }

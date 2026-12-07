@@ -217,7 +217,7 @@ public struct EditorCropSheetView: View {
         let currentSourceMs = resolvedSourceMs()
         let maxDim = LayoutTokens.Editor.cropPreviewFrameMaxDimension
 
-        let decoded: NSImage? = await Task.detached(priority: .userInitiated) {
+        let decodedCGImage: CGImage? = await Task.detached(priority: .userInitiated) {
             guard FileManager.default.fileExists(atPath: videoURL.path) else { return nil }
             let asset = AVURLAsset(url: videoURL)
             let generator = AVAssetImageGenerator(asset: asset)
@@ -231,22 +231,19 @@ public struct EditorCropSheetView: View {
             let targetTime = CMTime(seconds: targetSeconds, preferredTimescale: 600)
 
             if let (cgImage, _) = try? await generator.image(at: targetTime) {
-                return NSImage(
-                    cgImage: cgImage,
-                    size: NSSize(width: cgImage.width, height: cgImage.height)
-                )
+                return cgImage
             }
             if let (cgImage, _) = try? await generator.image(at: .zero) {
-                return NSImage(
-                    cgImage: cgImage,
-                    size: NSSize(width: cgImage.width, height: cgImage.height)
-                )
+                return cgImage
             }
             return nil
         }.value
 
-        if let decoded {
-            sourceFrame = decoded
+        if let decodedCGImage {
+            sourceFrame = NSImage(
+                cgImage: decodedCGImage,
+                size: NSSize(width: decodedCGImage.width, height: decodedCGImage.height)
+            )
         } else if let fallback = model.previewThumbnail {
             sourceFrame = fallback
         }
