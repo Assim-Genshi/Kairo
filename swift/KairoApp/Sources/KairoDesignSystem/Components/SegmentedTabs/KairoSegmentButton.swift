@@ -44,7 +44,7 @@ struct KairoSegmentButton<Value: Hashable & Sendable>: View {
     }
 
     private var activeBorderBottom: Color {
-        differentiateWithoutColor ? ColorTokens.borderAccent : ColorTokens.borderPrimary
+        differentiateWithoutColor ? ColorTokens.borderAccent : SolidStyleTokens.reflectionBottom
     }
 
     var body: some View {

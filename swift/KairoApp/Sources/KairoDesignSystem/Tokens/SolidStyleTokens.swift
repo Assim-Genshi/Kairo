@@ -23,19 +23,27 @@ public enum SolidStyleTokens {
 
     // MARK: - Reflection Border
 
-    /// Low-opacity top-edge catchlight for neutral surfaces that lightens the underlying surface color.
+    /// Top-edge tone for neutral reflection borders (crisp subtle edge in light mode, restrained catchlight in dark mode).
     public static let reflectionTop = Color.adaptive(
-        light: 0xFFFFFF,
-        lightOpacity: 0.60,
+        light: 0x000000,
+        lightOpacity: 0.08,
         dark: 0xFFFFFF,
-        darkOpacity: 0.30
+        darkOpacity: 0.14
+    )
+
+    /// Bottom-edge tone for neutral reflection borders.
+    public static let reflectionBottom = Color.adaptive(
+        light: 0x000000,
+        lightOpacity: 0.20,
+        dark: 0xFFFFFF,
+        darkOpacity: 0.06
     )
 
     /// Low-opacity top-edge catchlight for accent-filled surfaces (primary button), lightening the accent underneath.
-    public static let accentReflectionTop = Color.white.opacity(0.28)
+    public static let accentReflectionTop = Color.white.opacity(0.22)
 
     /// Bottom-edge tone for accent-filled surfaces.
-    public static let accentReflectionBottom = Color.black.opacity(0.20)
+    public static let accentReflectionBottom = Color.black.opacity(0.16)
 
     /// Where (0...1, top → bottom) the reflection has fully faded into the bottom border tone.
     public static let reflectionFadeLocation: CGFloat = 0.6

@@ -47,7 +47,7 @@ public struct KairoButtonStyle: ButtonStyle {
     private var reflectionBottom: Color {
         switch variant {
         case .primary: SolidStyleTokens.accentReflectionBottom
-        case .secondary: ColorTokens.borderPrimary
+        case .secondary: SolidStyleTokens.reflectionBottom
         }
     }
 
