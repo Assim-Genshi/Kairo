@@ -19,6 +19,9 @@ public enum AnimationTokens {
     public static let tooltipPresentationScale: CGFloat = 0.95
     public static let tooltipPresentationBounce: Double = 0.12
     public static let modalDuration: Double = 0.22
+
+    /// One display frame (60Hz). Used to let a view's shell paint before lazy content is resolved.
+    public static let lazyContentDelay: Double = 1.0 / 60.0
     public static let trafficLightSlideDuration: Double = 0.34
     public static let trafficLightSlideBounce: CGFloat = 0.12
 

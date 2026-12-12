@@ -6,21 +6,18 @@ import KairoDesignSystem
 public struct EditorCommandBarOverlayView: View {
     @Bindable private var model: EditorModel
     @State private var query = ""
+    @State private var items: [KairoCommandBarItem] = []
+    @State private var isLoading = true
+
+    /// Row count reserved while the first batch of commands loads, matching the default suggestions.
+    private static let placeholderRowCount = KairoCommandCatalog.featuredEditorCommandIDs.count
 
     public init(model: EditorModel) {
         self.model = model
     }
 
-    private var trimmedQuery: String {
-        query.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
     private var isSearching: Bool {
-        !trimmedQuery.isEmpty
-    }
-
-    private var items: [KairoCommandBarItem] {
-        Self.resolvedItems(for: model, query: query)
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Resolves Command Bar items for the active Editor model and search query.
@@ -36,14 +33,13 @@ public struct EditorCommandBarOverlayView: View {
         return rawCommands.compactMap { command in
             guard shouldInclude(command, for: model) else { return nil }
             let isActive = command.id == .playbackTogglePlay ? model.isPlaying : false
-            let presentation = command.presentation(isActive: isActive)
             return KairoCommandBarItem(
                 id: command.id.rawValue,
-                title: presentation.title,
-                subtitle: presentation.subtitle,
+                title: command.resolvedTitle(isActive: isActive),
+                subtitle: command.resolvedSubtitle(isActive: isActive),
                 categoryTitle: command.category.title,
-                icon: presentation.icon,
-                shortcutDisplay: presentation.shortcutDisplay,
+                icon: command.resolvedIcon(isActive: isActive),
+                shortcutDisplay: command.shortcutDisplay,
                 isEnabled: isEnabled(command, for: model)
             )
         }
@@ -90,12 +86,29 @@ public struct EditorCommandBarOverlayView: View {
             KairoCommandBarView(
                 query: $query,
                 items: items,
+                isLoading: isLoading,
+                placeholderRowCount: Self.placeholderRowCount,
                 sectionTitle: isSearching ? nil : "Suggested",
                 onSelect: handleSelect,
                 onDismiss: dismiss
             )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .task {
+            await loadItemsLazily()
+        }
+        .onChange(of: query) { _, _ in
+            guard !isLoading else { return }
+            items = Self.resolvedItems(for: model, query: query)
+        }
+    }
+
+    /// Lets the Command Bar shell paint for one frame, then resolves commands and shortcut labels.
+    private func loadItemsLazily() async {
+        try? await Task.sleep(for: .seconds(AnimationTokens.lazyContentDelay))
+        guard !Task.isCancelled else { return }
+        items = Self.resolvedItems(for: model, query: query)
+        isLoading = false
     }
 
     private func handleSelect(_ item: KairoCommandBarItem) {

@@ -5,14 +5,20 @@ import KairoDesignSystem
 /// separated by a hairline divider from the active `ColorTokens.secondary` content pane.
 public struct SettingsView: View {
     @Bindable var themeModel: ThemeSettingsModel
+    @Bindable var updateModel: UpdateSettingsModel
     @Bindable var navigationModel: SettingsNavigationModel
+    private let onShowTour: (() -> Void)?
 
     public init(
         themeModel: ThemeSettingsModel,
-        navigationModel: SettingsNavigationModel
+        updateModel: UpdateSettingsModel,
+        navigationModel: SettingsNavigationModel,
+        onShowTour: (() -> Void)? = nil
     ) {
         self.themeModel = themeModel
+        self.updateModel = updateModel
         self.navigationModel = navigationModel
+        self.onShowTour = onShowTour
     }
 
     public var body: some View {
@@ -66,9 +72,11 @@ public struct SettingsView: View {
     private var tabContent: some View {
         switch navigationModel.selectedTab {
         case .general:
-            SettingsGeneralTabView()
-                .padding(.horizontal, SpacingTokens.lg)
-                .padding(.bottom, SpacingTokens.lg)
+            ScrollView(.vertical) {
+                SettingsGeneralTabView(updateModel: updateModel)
+                    .padding(.horizontal, SpacingTokens.lg)
+                    .padding(.bottom, SpacingTokens.lg)
+            }
         case .appearance:
             ScrollView(.vertical) {
                 SettingsAppearanceTabView(themeModel: themeModel)
@@ -77,7 +85,7 @@ public struct SettingsView: View {
             }
         case .about:
             ScrollView(.vertical) {
-                SettingsAboutTabView()
+                SettingsAboutTabView(onShowTour: onShowTour)
                     .padding(.horizontal, SpacingTokens.lg)
                     .padding(.bottom, SpacingTokens.lg)
             }
@@ -95,6 +103,7 @@ public struct SettingsView: View {
             applyAppearance: { _ in },
             applyAppIcon: { _ in }
         ),
+        updateModel: UpdateSettingsModel(),
         navigationModel: SettingsNavigationModel()
     )
 }

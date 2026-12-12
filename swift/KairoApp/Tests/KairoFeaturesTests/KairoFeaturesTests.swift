@@ -208,6 +208,7 @@ final class KairoFeaturesTests: XCTestCase {
                 openLibrary: { events.append("openLibrary") },
                 openRecording: { events.append("openRecording") },
                 openSettings: { events.append("openSettings") },
+                checkForUpdates: { events.append("checkForUpdates") },
                 quit: { events.append("quit") }
             )
         )
@@ -216,13 +217,14 @@ final class KairoFeaturesTests: XCTestCase {
         XCTAssertTrue(dispatcher.dispatch(.windowOpenLibrary))
         XCTAssertTrue(dispatcher.dispatch(.windowOpenRecording))
         XCTAssertTrue(dispatcher.dispatch(.windowOpenSettings))
+        XCTAssertTrue(dispatcher.dispatch(.appCheckForUpdates))
         XCTAssertTrue(dispatcher.dispatch(.appQuit))
         XCTAssertTrue(dispatcher.dispatch(.libraryNewRecording, onNewRecording: { events.append("newRecording") }))
         XCTAssertFalse(dispatcher.dispatch(.editorUndo, editorModel: nil))
 
         XCTAssertEqual(
             events,
-            ["toggleToolbar", "openLibrary", "openRecording", "openSettings", "quit", "newRecording"]
+            ["toggleToolbar", "openLibrary", "openRecording", "openSettings", "checkForUpdates", "quit", "newRecording"]
         )
     }
 
@@ -262,5 +264,177 @@ final class KairoFeaturesTests: XCTestCase {
         XCTAssertTrue(featured.contains { $0.id == .timelineSplitAtPlayhead })
         XCTAssertTrue(featured.contains { $0.id == .editorExport })
         XCTAssertFalse(featured.contains { $0.id == .editorCommandBar })
+    }
+
+    func testUpdateSettingsModelReflectsDriverStateAndSyncsPreferences() {
+        let driver = MockUpdateDriver(
+            isConfigured: true,
+            canCheckForUpdates: false,
+            automaticallyChecksForUpdates: true,
+            automaticallyDownloadsUpdates: false,
+            lastUpdateCheckDate: nil
+        )
+        let model = UpdateSettingsModel(driver: driver)
+
+        XCTAssertTrue(model.isConfigured)
+        XCTAssertFalse(model.canCheckForUpdates)
+        XCTAssertTrue(model.automaticallyChecksForUpdates)
+        XCTAssertFalse(model.automaticallyDownloadsUpdates)
+        XCTAssertNil(model.lastUpdateCheckDate)
+
+        model.startIfConfigured()
+        XCTAssertEqual(driver.startCount, 1)
+        XCTAssertTrue(model.canCheckForUpdates)
+
+        model.automaticallyChecksForUpdates = false
+        model.automaticallyDownloadsUpdates = true
+        XCTAssertEqual(driver.autoCheckWriteCount, 1)
+        XCTAssertEqual(driver.autoDownloadWriteCount, 1)
+        XCTAssertFalse(driver.automaticallyChecksForUpdates)
+        XCTAssertTrue(driver.automaticallyDownloadsUpdates)
+
+        let checkedDate = Date(timeIntervalSince1970: 1_750_000_000)
+        driver.simulateExternalStateChange(
+            canCheckForUpdates: false,
+            automaticallyChecksForUpdates: true,
+            automaticallyDownloadsUpdates: false,
+            lastUpdateCheckDate: checkedDate
+        )
+
+        XCTAssertFalse(model.canCheckForUpdates)
+        XCTAssertTrue(model.automaticallyChecksForUpdates)
+        XCTAssertFalse(model.automaticallyDownloadsUpdates)
+        XCTAssertEqual(model.lastUpdateCheckDate, checkedDate)
+        XCTAssertEqual(driver.autoCheckWriteCount, 1)
+        XCTAssertEqual(driver.autoDownloadWriteCount, 1)
+
+        model.checkForUpdates()
+        XCTAssertEqual(driver.checkForUpdatesCount, 1)
+    }
+
+    func testSparkleUpdateDriverRejectsMissingConfiguration() {
+        XCTAssertFalse(SparkleUpdateDriver.hasRequiredConfiguration(in: .main))
+
+        let driver = SparkleUpdateDriver(bundle: .main)
+        driver.startIfConfigured()
+        XCTAssertFalse(driver.isConfigured)
+        XCTAssertFalse(driver.canCheckForUpdates)
+    }
+
+    func testOnboardingManagerPersistenceAndFinalSupportSlide() {
+        let suiteName = "kairo.tests.onboarding.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Expected isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let themeModel = ThemeSettingsModel(
+            userDefaults: defaults,
+            applyAppearance: { _ in },
+            applyAppIcon: { _ in }
+        )
+        let manager = OnboardingManager(themeModel: themeModel, userDefaults: defaults)
+
+        XCTAssertFalse(manager.hasCompletedTour)
+        manager.markTourCompleted()
+        XCTAssertTrue(manager.hasCompletedTour)
+
+        let reloaded = OnboardingManager(themeModel: themeModel, userDefaults: defaults)
+        XCTAssertTrue(reloaded.hasCompletedTour)
+
+        reloaded.resetOnboarding()
+        XCTAssertFalse(reloaded.hasCompletedTour)
+
+        let pages = OnboardingManager.makePages()
+        XCTAssertGreaterThanOrEqual(pages.count, 4)
+        XCTAssertEqual(pages.first?.prefersAppIconFallback, true)
+
+        guard let lastPage = pages.last else {
+            XCTFail("Expected non-empty tour pages")
+            return
+        }
+        XCTAssertEqual(lastPage.id, "support")
+        let actionURLs = Set(lastPage.actions.compactMap(\.url))
+        if let supportURL = SettingsAboutTabView.supportURL {
+            XCTAssertTrue(actionURLs.contains(supportURL))
+        } else {
+            XCTFail("Expected SettingsAboutTabView.supportURL to be non-nil")
+        }
+        if let issuesURL = SettingsAboutTabView.issuesURL {
+            XCTAssertTrue(actionURLs.contains(issuesURL))
+        } else {
+            XCTFail("Expected SettingsAboutTabView.issuesURL to be non-nil")
+        }
+    }
+}
+
+@MainActor
+private final class MockUpdateDriver: KairoUpdateDriver {
+    var isConfigured: Bool
+    var canCheckForUpdates: Bool
+    var lastUpdateCheckDate: Date?
+    var onStateChange: (() -> Void)?
+
+    private var _automaticallyChecksForUpdates: Bool
+    var automaticallyChecksForUpdates: Bool {
+        get { _automaticallyChecksForUpdates }
+        set {
+            autoCheckWriteCount += 1
+            _automaticallyChecksForUpdates = newValue
+        }
+    }
+
+    private var _automaticallyDownloadsUpdates: Bool
+    var automaticallyDownloadsUpdates: Bool {
+        get { _automaticallyDownloadsUpdates }
+        set {
+            autoDownloadWriteCount += 1
+            _automaticallyDownloadsUpdates = newValue
+        }
+    }
+
+    var startCount = 0
+    var checkForUpdatesCount = 0
+    var autoCheckWriteCount = 0
+    var autoDownloadWriteCount = 0
+
+    init(
+        isConfigured: Bool,
+        canCheckForUpdates: Bool,
+        automaticallyChecksForUpdates: Bool,
+        automaticallyDownloadsUpdates: Bool,
+        lastUpdateCheckDate: Date?
+    ) {
+        self.isConfigured = isConfigured
+        self.canCheckForUpdates = canCheckForUpdates
+        self._automaticallyChecksForUpdates = automaticallyChecksForUpdates
+        self._automaticallyDownloadsUpdates = automaticallyDownloadsUpdates
+        self.lastUpdateCheckDate = lastUpdateCheckDate
+    }
+
+    func startIfConfigured() {
+        startCount += 1
+        if isConfigured {
+            canCheckForUpdates = true
+        }
+        onStateChange?()
+    }
+
+    func checkForUpdates() {
+        checkForUpdatesCount += 1
+    }
+
+    func simulateExternalStateChange(
+        canCheckForUpdates: Bool,
+        automaticallyChecksForUpdates: Bool,
+        automaticallyDownloadsUpdates: Bool,
+        lastUpdateCheckDate: Date?
+    ) {
+        self.canCheckForUpdates = canCheckForUpdates
+        self._automaticallyChecksForUpdates = automaticallyChecksForUpdates
+        self._automaticallyDownloadsUpdates = automaticallyDownloadsUpdates
+        self.lastUpdateCheckDate = lastUpdateCheckDate
+        onStateChange?()
     }
 }

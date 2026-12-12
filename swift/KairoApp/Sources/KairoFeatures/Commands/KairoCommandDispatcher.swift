@@ -7,6 +7,7 @@ public struct KairoAppCommandTarget: Sendable {
     public let openRecording: @MainActor @Sendable () -> Void
     public let openSettings: @MainActor @Sendable () -> Void
     public let openAbout: @MainActor @Sendable () -> Void
+    public let checkForUpdates: @MainActor @Sendable () -> Void
     public let quit: @MainActor @Sendable () -> Void
 
     public init(
@@ -15,6 +16,7 @@ public struct KairoAppCommandTarget: Sendable {
         openRecording: @escaping @MainActor @Sendable () -> Void = {},
         openSettings: @escaping @MainActor @Sendable () -> Void = {},
         openAbout: @escaping @MainActor @Sendable () -> Void = {},
+        checkForUpdates: @escaping @MainActor @Sendable () -> Void = {},
         quit: @escaping @MainActor @Sendable () -> Void = {}
     ) {
         self.toggleToolbar = toggleToolbar
@@ -22,6 +24,7 @@ public struct KairoAppCommandTarget: Sendable {
         self.openRecording = openRecording
         self.openSettings = openSettings
         self.openAbout = openAbout
+        self.checkForUpdates = checkForUpdates
         self.quit = quit
     }
 }
@@ -60,6 +63,7 @@ public final class KairoCommandDispatcher {
             guard let appTarget else { return false }
             switch appAction {
             case .toggleToolbar: appTarget.toggleToolbar()
+            case .checkForUpdates: appTarget.checkForUpdates()
             case .quit: appTarget.quit()
             }
             return true

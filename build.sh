@@ -36,6 +36,8 @@ BUNDLE_ID="${BUNDLE_ID:-com.kairo.app}"
 APP_VERSION="${APP_VERSION:-0.1.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 MIN_MACOS="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
+SPARKLE_FEED_URL="${SPARKLE_FEED_URL:-https://github.com/Assim-Genshi/Kairo/releases/latest/download/appcast.xml}"
+SPARKLE_PUBLIC_ED_KEY="${SPARKLE_PUBLIC_ED_KEY:-}"
 
 usage() {
     cat <<'EOF'
@@ -199,37 +201,47 @@ mkdir -p "$APP_MACOS" "$APP_FRAMEWORKS" "$APP_RESOURCES"
 cp -f "$EXECUTABLE_BIN" "$APP_MACOS/$EXECUTABLE_NAME"
 chmod +x "$APP_MACOS/$EXECUTABLE_NAME"
 
-# Embed dynamic frameworks (e.g. kairo_coreFFI.framework) incrementally.
+# Embed dynamic frameworks (e.g. kairo_coreFFI.framework, Sparkle.framework) incrementally.
+sync_framework() {
+    local src="$1"
+    local dst="$2"
+    if command -v rsync >/dev/null 2>&1; then
+        rsync -a --delete "$src/" "$dst/"
+    else
+        rm -rf "$dst"
+        cp -R "$src" "$dst"
+    fi
+}
+
 shopt -s nullglob
-FOUND_FRAMEWORKS=0
 for fw in "$BIN_DIR"/*.framework; do
     if [ -d "$fw" ]; then
-        FOUND_FRAMEWORKS=1
         fw_name="$(basename "$fw")"
-        if command -v rsync >/dev/null 2>&1; then
-            rsync -a --delete "$fw/" "$APP_FRAMEWORKS/$fw_name/"
-        else
-            rm -rf "$APP_FRAMEWORKS/$fw_name"
-            cp -R "$fw" "$APP_FRAMEWORKS/"
-        fi
+        sync_framework "$fw" "$APP_FRAMEWORKS/$fw_name"
     fi
 done
-if [ "$FOUND_FRAMEWORKS" -eq 0 ]; then
+if [ ! -d "$APP_FRAMEWORKS/kairo_coreFFI.framework" ]; then
     # Fallback: copy directly from the matching XCFramework slice if SwiftPM didn't stage it in BIN_DIR.
     for fw in "$XCFRAMEWORK_PATH"/macos-*/*.framework; do
         if [ -d "$fw" ]; then
             fw_name="$(basename "$fw")"
-            if command -v rsync >/dev/null 2>&1; then
-                rsync -a --delete "$fw/" "$APP_FRAMEWORKS/$fw_name/"
-            else
-                rm -rf "$APP_FRAMEWORKS/$fw_name"
-                cp -R "$fw" "$APP_FRAMEWORKS/"
-            fi
+            sync_framework "$fw" "$APP_FRAMEWORKS/$fw_name"
             break
         fi
     done
 fi
+if [ ! -d "$APP_FRAMEWORKS/Sparkle.framework" ] && [ -d "$SWIFT_BUILD_DIR/artifacts" ]; then
+    SPARKLE_FW="$(find "$SWIFT_BUILD_DIR/artifacts" -type d -path '*/Sparkle.xcframework/macos-*/Sparkle.framework' -print -quit 2>/dev/null || true)"
+    if [ -n "$SPARKLE_FW" ] && [ -d "$SPARKLE_FW" ]; then
+        sync_framework "$SPARKLE_FW" "$APP_FRAMEWORKS/Sparkle.framework"
+    fi
+fi
 shopt -u nullglob
+
+if [ ! -d "$APP_FRAMEWORKS/Sparkle.framework" ]; then
+    echo "error: Sparkle.framework not found after SwiftPM build" >&2
+    exit 1
+fi
 
 # Sync SwiftPM resource bundles incrementally (e.g. KairoApp_KairoDesignSystem.bundle)
 shopt -s nullglob
@@ -273,6 +285,19 @@ done
 
 if [ ! -f "$APP_CONTENTS/PkgInfo" ]; then
     printf 'APPL????' > "$APP_CONTENTS/PkgInfo"
+fi
+
+SPARKLE_PLIST_ENTRIES="    <key>SUEnableAutomaticChecks</key>
+    <true/>"
+if [ -n "$SPARKLE_FEED_URL" ]; then
+    SPARKLE_PLIST_ENTRIES="${SPARKLE_PLIST_ENTRIES}
+    <key>SUFeedURL</key>
+    <string>${SPARKLE_FEED_URL}</string>"
+fi
+if [ -n "$SPARKLE_PUBLIC_ED_KEY" ]; then
+    SPARKLE_PLIST_ENTRIES="${SPARKLE_PLIST_ENTRIES}
+    <key>SUPublicEDKey</key>
+    <string>${SPARKLE_PUBLIC_ED_KEY}</string>"
 fi
 
 PLIST_TMP="$APP_CONTENTS/Info.plist.tmp"
@@ -399,6 +424,7 @@ ${ICON_PLIST_ENTRY}
     <string>Kairo uses speech recognition to generate captions for your recordings.</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
+${SPARKLE_PLIST_ENTRIES}
 </dict>
 </plist>
 EOF
@@ -424,11 +450,55 @@ if [ "$SIGN" -eq 1 ]; then
     fi
 
     ENTITLEMENTS_PATH="$ROOT_DIR/support/entitlements.plist"
+    SIGN_EXTRA_FLAGS=()
+    if [ "$SIGN_IDENTITY" != "-" ]; then
+        case "$SIGN_IDENTITY" in
+            "Developer ID Application"*)
+                SIGN_EXTRA_FLAGS=(--options runtime --timestamp)
+                ;;
+            *)
+                SIGN_EXTRA_FLAGS=(--options runtime)
+                ;;
+        esac
+    fi
+
+    sign_sparkle_framework() {
+        local fw="$1"
+        local versions_dir="$fw/Versions/B"
+        local item=""
+        for item in \
+            "$versions_dir/XPCServices/Installer.xpc" \
+            "$versions_dir/XPCServices/Downloader.xpc" \
+            "$versions_dir/Autoupdate" \
+            "$versions_dir/Updater.app"; do
+            if [ -e "$item" ]; then
+                if [ "$(basename "$item")" = "Downloader.xpc" ]; then
+                    codesign --force --sign "$SIGN_IDENTITY" \
+                        ${SIGN_EXTRA_FLAGS[@]+"${SIGN_EXTRA_FLAGS[@]}"} \
+                        --preserve-metadata=entitlements "$item"
+                else
+                    codesign --force --sign "$SIGN_IDENTITY" \
+                        ${SIGN_EXTRA_FLAGS[@]+"${SIGN_EXTRA_FLAGS[@]}"} \
+                        "$item"
+                fi
+            fi
+        done
+        codesign --force --sign "$SIGN_IDENTITY" \
+            ${SIGN_EXTRA_FLAGS[@]+"${SIGN_EXTRA_FLAGS[@]}"} \
+            "$fw"
+    }
+
     # Sign embedded dynamic frameworks first (nested Apple codesign order).
     shopt -s nullglob
     for fw in "$APP_FRAMEWORKS"/*.framework; do
         if [ -d "$fw" ]; then
-            codesign --force --sign "$SIGN_IDENTITY" "$fw"
+            if [ "$(basename "$fw")" = "Sparkle.framework" ]; then
+                sign_sparkle_framework "$fw"
+            else
+                codesign --force --sign "$SIGN_IDENTITY" \
+                    ${SIGN_EXTRA_FLAGS[@]+"${SIGN_EXTRA_FLAGS[@]}"} \
+                    "$fw"
+            fi
         fi
     done
     shopt -u nullglob
@@ -441,9 +511,12 @@ if [ "$SIGN" -eq 1 ]; then
         echo "==> Signing $OUTPUT_PATH (identity: $SIGN_IDENTITY)"
         if [ -f "$ENTITLEMENTS_PATH" ]; then
             codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" \
+                ${SIGN_EXTRA_FLAGS[@]+"${SIGN_EXTRA_FLAGS[@]}"} \
                 --entitlements "$ENTITLEMENTS_PATH" "$OUTPUT_PATH"
         else
-            codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" "$OUTPUT_PATH"
+            codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" \
+                ${SIGN_EXTRA_FLAGS[@]+"${SIGN_EXTRA_FLAGS[@]}"} \
+                "$OUTPUT_PATH"
         fi
     fi
     if [ "$CONFIG" = "release" ] || [ "$UNIVERSAL" -eq 1 ]; then

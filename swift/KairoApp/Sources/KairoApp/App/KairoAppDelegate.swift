@@ -8,9 +8,11 @@ import KairoFeatures
 final class KairoAppDelegate: NSObject, NSApplicationDelegate {
     private let visibilityState = ToolbarVisibilityState(isVisible: true)
     private let themeModel = ThemeSettingsModel()
+    let updateModel = UpdateSettingsModel()
 
     private var toolbarController: RecordingToolbarPanelController?
     private var settingsController: SettingsPanelController?
+    private var onboardingManager: OnboardingManager?
     private var menuBarController: MenuBarController?
     private var editorManager: EditorWindowManager?
     private var pendingOpenURLs: [URL] = []
@@ -19,7 +21,11 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         KairoShortcuts.migrateLegacyANSIDefaultsIfNeeded()
+        DispatchQueue.main.async {
+            KairoShortcuts.prewarmRenderCache()
+        }
         themeModel.applyTheme()
+        updateModel.startIfConfigured()
 
         let editorManager = EditorWindowManager(
             themeModel: themeModel,
@@ -54,11 +60,17 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
                 openAbout: { [weak self] in
                     self?.openAbout()
                 },
+                checkForUpdates: { [weak self] in
+                    self?.updateModel.checkForUpdates()
+                },
                 quit: {
                     NSApp.terminate(nil)
                 }
             )
         )
+        let onboardingManager = OnboardingManager(themeModel: themeModel)
+        self.onboardingManager = onboardingManager
+
         menuBarController = MenuBarController(
             visibilityState: visibilityState,
             onOpenLibrary: { [weak self] in
@@ -75,6 +87,9 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
             },
             onOpenSettings: { [weak self] in
                 self?.openSettings()
+            },
+            onShowTour: { [weak self] in
+                self?.showTour()
             },
             onQuit: {
                 NSApp.terminate(nil)
@@ -94,6 +109,8 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
             let urls = pendingOpenURLs
             pendingOpenURLs.removeAll()
             editorManager.handleOpenURLs(urls)
+        } else {
+            onboardingManager.showTourIfNeeded()
         }
     }
 
@@ -114,11 +131,21 @@ final class KairoAppDelegate: NSObject, NSApplicationDelegate {
 
     func openSettings(tab: SettingsTab? = nil) {
         let controller = settingsController ?? {
-            let created = SettingsPanelController(themeModel: themeModel)
+            let created = SettingsPanelController(
+                themeModel: themeModel,
+                updateModel: updateModel,
+                onShowTour: { [weak self] in
+                    self?.showTour()
+                }
+            )
             settingsController = created
             return created
         }()
         controller.show(tab: tab)
+    }
+
+    func showTour() {
+        onboardingManager?.showTour()
     }
 
     func openAbout() {

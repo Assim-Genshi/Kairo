@@ -11,6 +11,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     private let recentProjectsProvider: () -> [ProjectSummaryDto]
     private let onOpenRecentProject: (String) -> Void
     private let onOpenSettings: () -> Void
+    private let onShowTour: (() -> Void)?
     private let onQuit: () -> Void
 
     private let statusItem: NSStatusItem
@@ -20,6 +21,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     private let recentRecordingsItem: NSMenuItem
     private let recentSubmenu: NSMenu
     private let settingsItem: NSMenuItem
+    private let welcomeTourItem: NSMenuItem?
     private let quitItem: NSMenuItem
 
     public init(
@@ -29,6 +31,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         recentProjectsProvider: @escaping () -> [ProjectSummaryDto] = { [] },
         onOpenRecentProject: @escaping (String) -> Void = { _ in },
         onOpenSettings: @escaping () -> Void,
+        onShowTour: (() -> Void)? = nil,
         onQuit: @escaping () -> Void
     ) {
         self.visibilityState = visibilityState
@@ -37,6 +40,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         self.recentProjectsProvider = recentProjectsProvider
         self.onOpenRecentProject = onOpenRecentProject
         self.onOpenSettings = onOpenSettings
+        self.onShowTour = onShowTour
         self.onQuit = onQuit
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -67,6 +71,13 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
             action: nil,
             keyEquivalent: ""
         )
+        welcomeTourItem = onShowTour == nil
+            ? nil
+            : NSMenuItem(
+                title: "Welcome Tour…",
+                action: nil,
+                keyEquivalent: ""
+            )
         quitItem = NSMenuItem(
             title: MenuBarOption.quit.title(isToolbarVisible: visibilityState.isVisible),
             action: nil,
@@ -120,6 +131,11 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         settingsItem.target = self
         settingsItem.action = #selector(handleOpenSettings)
 
+        if let welcomeTourItem {
+            welcomeTourItem.target = self
+            welcomeTourItem.action = #selector(handleShowTour)
+        }
+
         quitItem.target = self
         quitItem.action = #selector(handleQuit)
 
@@ -132,6 +148,9 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(recentRecordingsItem)
         menu.addItem(.separator())
         menu.addItem(settingsItem)
+        if let welcomeTourItem {
+            menu.addItem(welcomeTourItem)
+        }
         menu.addItem(.separator())
         menu.addItem(quitItem)
 
@@ -179,6 +198,10 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func handleOpenSettings() {
         onOpenSettings()
+    }
+
+    @objc private func handleShowTour() {
+        onShowTour?()
     }
 
     @objc private func handleQuit() {

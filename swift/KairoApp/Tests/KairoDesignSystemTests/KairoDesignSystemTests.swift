@@ -195,6 +195,46 @@ final class KairoDesignSystemTests: XCTestCase {
     }
 
     @MainActor
+    func testShortcutRenderCacheMatchesLibraryOutputAndIsStable() {
+        let shortcuts: [KeyboardShortcuts.Shortcut] = [
+            .init(.z, modifiers: .command),
+            .init(.z, modifiers: [.command, .shift]),
+            .init(.space),
+            .init(.leftArrow),
+            .init(.escape),
+        ]
+
+        for shortcut in shortcuts {
+            // First call fills the cache, second call must return the identical memoized value.
+            let first = shortcut.displayString
+            let second = shortcut.displayString
+            XCTAssertEqual(first, second)
+            XCTAssertEqual(first, shortcut.description)
+            XCTAssertEqual(
+                KairoShortcutRenderCache.entry(for: shortcut).menuKeyEquivalent,
+                shortcut.nsMenuItemKeyEquivalent
+            )
+        }
+    }
+
+    @MainActor
+    func testCommandBarShellRendersWhileContentIsLoading() {
+        let view = KairoCommandBarView(
+            query: .constant(""),
+            items: [],
+            isLoading: true,
+            placeholderRowCount: 10,
+            sectionTitle: "Suggested",
+            onSelect: { _ in },
+            onDismiss: {}
+        )
+
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2.0
+        XCTAssertNotNil(renderer.cgImage, "Expected the Command Bar shell to render before items load")
+    }
+
+    @MainActor
     func testCommandBarRendersInLightAndDarkAppearances() {
         let items: [KairoCommandBarItem] = [
             KairoCommandBarItem(
@@ -235,6 +275,61 @@ final class KairoDesignSystemTests: XCTestCase {
                 } ?? false
                 XCTAssertTrue(hasVisiblePixels)
             }
+        }
+    }
+
+    @MainActor
+    func testTourSlideshowRendersInLightAndDarkAppearances() {
+        XCTAssertNil(KairoBrandAssets.showcaseImage(named: "nonexistent-showcase-image", isDark: false))
+        XCTAssertNil(KairoBrandAssets.showcaseImage(named: "nonexistent-showcase-image", isDark: true))
+
+        let pages = [
+            TourPage(
+                id: "welcome",
+                imageName: "tour-welcome",
+                fallbackIcon: .sparkles,
+                prefersAppIconFallback: true,
+                title: "Welcome to Kairo",
+                description: "Record and edit smooth product demos natively on macOS."
+            ),
+            TourPage(
+                id: "support",
+                imageName: "tour-support",
+                fallbackIcon: .heart,
+                title: "Help Shape Kairo",
+                description: "Support development or report issues on GitHub.",
+                actions: [
+                    TourPageAction(id: "support", title: "Support Kairo", icon: .heart, variant: .secondary),
+                    TourPageAction(id: "issue", title: "Report an Issue", icon: .externalLink, variant: .secondary),
+                ]
+            ),
+        ]
+
+        for scheme in [ColorScheme.light, .dark] {
+            let buttonRow = HStack(spacing: SpacingTokens.sm) {
+                KairoButton("Back", icon: .chevronLeft, iconPlacement: .leading, variant: .secondary) {}
+                KairoButton("Continue", icon: .chevronRight, iconPlacement: .trailing, variant: .primary) {}
+            }
+            let buttonRenderer = ImageRenderer(content: buttonRow.preferredColorScheme(scheme))
+            buttonRenderer.scale = 2.0
+            XCTAssertNotNil(buttonRenderer.cgImage, "Expected rendered CGImage for KairoButton placements in \(scheme)")
+
+            let view = TourSlideshowView(
+                pages: pages,
+                onFinish: {},
+                onClose: {}
+            )
+            .preferredColorScheme(scheme)
+
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2.0
+            let cgImage = renderer.cgImage
+            XCTAssertNotNil(cgImage, "Expected rendered CGImage for TourSlideshowView in \(scheme)")
+            let hasVisiblePixels = cgImage.flatMap { image -> Bool? in
+                guard let data = image.dataProvider?.data as Data? else { return false }
+                return data.contains { $0 != 0 }
+            } ?? false
+            XCTAssertTrue(hasVisiblePixels)
         }
     }
 }

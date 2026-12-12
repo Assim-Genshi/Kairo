@@ -6,7 +6,7 @@ public enum ColorTokens {
     // MARK: - Surfaces
 
     /// Primary elevated surface (e.g. toolbar shell, active switch fill, primary cards).
-    public static let primary = Color.adaptive(light: 0xFFFFFF, dark: 0x070708)
+    public static let primary = Color.adaptive(light: 0xfafafa, dark: 0x0f0f0f)
 
     /// Secondary recessed/control surface (e.g. secondary buttons, segmented track).
     public static let secondary = Color.adaptive(light: 0xEFEFF4, dark: 0x1B1B1D)

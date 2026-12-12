@@ -8,6 +8,7 @@ public enum KairoCommandID: String, CaseIterable, Hashable, Codable, Sendable {
     case windowOpenRecording = "window.open-recording"
     case windowOpenSettings = "window.open-settings"
     case windowOpenAbout = "window.open-about"
+    case appCheckForUpdates = "app.check-for-updates"
     case appQuit = "app.quit"
 
     // Library

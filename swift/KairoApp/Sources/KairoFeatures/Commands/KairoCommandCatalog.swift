@@ -67,6 +67,17 @@ public enum KairoCommandCatalog {
             action: .window(.openAbout)
         ),
         KairoCommand(
+            id: .appCheckForUpdates,
+            title: "Check for Updates",
+            menuTitle: "Check for Updates…",
+            subtitle: "Check for newer versions of Kairo",
+            icon: .download,
+            category: .app,
+            scope: .global,
+            keywords: ["update", "updates", "upgrade", "sparkle", "version", "release"],
+            action: .app(.checkForUpdates)
+        ),
+        KairoCommand(
             id: .appQuit,
             title: "Quit Kairo",
             subtitle: "Close all windows and quit Kairo",

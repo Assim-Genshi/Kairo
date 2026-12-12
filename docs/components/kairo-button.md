@@ -5,6 +5,7 @@
 - `swift/KairoApp/Sources/KairoDesignSystem/Components/Button/KairoButtonStyle.swift`
 - `swift/KairoApp/Sources/KairoDesignSystem/Components/Button/KairoButtonVariant.swift`
 - `swift/KairoApp/Sources/KairoDesignSystem/Components/Button/KairoButtonSize.swift`
+- `swift/KairoApp/Sources/KairoDesignSystem/Components/Button/KairoButtonIconPlacement.swift`
 
 ## How It Works
 
@@ -18,10 +19,14 @@
 
 ## How to Use
 
-### Labeled button with optional leading Kubai icon
+### Labeled button with optional Kubai icon (`leading` or `trailing`)
 ```swift
 KairoButton("Record", icon: .record, variant: .primary) {
     startRecording()
+}
+
+KairoButton("Continue", icon: .chevronRight, iconPlacement: .trailing, variant: .primary) {
+    nextStep()
 }
 
 KairoButton("Cancel", variant: .secondary, size: .compact) {

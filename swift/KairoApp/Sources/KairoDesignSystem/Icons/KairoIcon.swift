@@ -34,6 +34,7 @@ public enum KairoIcon: String, CaseIterable, Hashable, Sendable {
     case flower
     case folderOpen = "folder-open"
     case fullscreen
+    case heart
     case image
     case info
     case keyboard

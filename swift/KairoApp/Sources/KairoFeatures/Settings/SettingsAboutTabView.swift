@@ -4,6 +4,9 @@ import KairoDesignSystem
 
 /// About Kairo tab presenting app identity, version/build info, license, and open-source credits.
 public struct SettingsAboutTabView: View {
+    @Environment(\.openURL) private var openURL
+    private let onShowTour: (() -> Void)?
+
     private struct CreditItem: Identifiable {
         let id: String
         let name: String
@@ -11,8 +14,10 @@ public struct SettingsAboutTabView: View {
         let url: URL?
     }
 
-    private static let repositoryURL = URL(string: "https://github.com/Assim-Genshi/Kairo")
-    private static let issuesURL = URL(string: "https://github.com/Assim-Genshi/Kairo/issues")
+    public static let repositoryURL = URL(string: "https://github.com/Assim-Genshi/Kairo")
+    public static let issuesURL = URL(string: "https://github.com/Assim-Genshi/Kairo/issues")
+    // TODO: Replace with production Kairo website URL once deployed.
+    public static let supportURL = URL(string: "https://kairo.example.com/support")
 
     private static let credits: [CreditItem] = [
         CreditItem(
@@ -57,7 +62,9 @@ public struct SettingsAboutTabView: View {
         return raw.lowercased().hasSuffix("b") ? raw : "\(raw)b"
     }
 
-    public init() {}
+    public init(onShowTour: (() -> Void)? = nil) {
+        self.onShowTour = onShowTour
+    }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: SpacingTokens.md) {
@@ -83,6 +90,20 @@ public struct SettingsAboutTabView: View {
                     Text(SettingsCopy.aboutTagline)
                         .font(TypographyTokens.inspectorLabel)
                         .foregroundStyle(ColorTokens.contentSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let onShowTour {
+                    Spacer(minLength: SpacingTokens.sm)
+
+                    KairoButton(
+                        SettingsCopy.aboutShowTourButtonTitle,
+                        icon: .sparkles,
+                        variant: .secondary,
+                        size: .compact
+                    ) {
+                        onShowTour()
+                    }
                 }
             }
             .padding(SpacingTokens.md)
@@ -110,6 +131,28 @@ public struct SettingsAboutTabView: View {
                     }
                     if let issuesURL = Self.issuesURL {
                         externalLink(SettingsCopy.aboutIssueLinkTitle, url: issuesURL)
+                    }
+                }
+            }
+
+            KairoInspectorSection(SettingsCopy.aboutSupportSectionTitle, icon: .heart) {
+                HStack(alignment: .center, spacing: SpacingTokens.md) {
+                    Text(SettingsCopy.aboutSupportDescription)
+                        .font(TypographyTokens.inspectorLabel)
+                        .foregroundStyle(ColorTokens.contentSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Spacer(minLength: SpacingTokens.md)
+
+                    if let supportURL = Self.supportURL {
+                        KairoButton(
+                            SettingsCopy.aboutSupportButtonTitle,
+                            icon: .heart,
+                            variant: .primary,
+                            size: .compact
+                        ) {
+                            openURL(supportURL)
+                        }
                     }
                 }
             }

@@ -163,6 +163,20 @@ public enum LayoutTokens {
         public static let aboutLogoSize: CGFloat = 40
     }
 
+    public enum Tour {
+        public static let windowWidth: CGFloat = 600
+        public static let windowHeight: CGFloat = 460
+        public static let artworkHeight: CGFloat = 224
+        public static let appIconSize: CGFloat = 148
+        public static let placeholderIconSize: CGFloat = 48
+        public static let descriptionMaxWidth: CGFloat = 460
+        public static let indicatorHeight: CGFloat = 6
+        public static let indicatorActiveWidth: CGFloat = 20
+        public static let indicatorInactiveWidth: CGFloat = 6
+        public static let backButtonMinWidth: CGFloat = 108
+        public static let primaryButtonMinWidth: CGFloat = 180
+    }
+
     public enum HintPill {
         public static let horizontalPadding: CGFloat = SpacingTokens.md
         public static let verticalPadding: CGFloat = SpacingTokens.sm

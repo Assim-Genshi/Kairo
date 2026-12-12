@@ -11,7 +11,7 @@ extension KeyboardShortcuts.Shortcut {
         if let key, let special = key.swiftUISpecialKeyEquivalent {
             return special
         }
-        if let menuChar = nsMenuItemKeyEquivalent?.first {
+        if let menuChar = KairoShortcutRenderCache.entry(for: self).menuKeyEquivalent?.first {
             return KeyEquivalent(menuChar)
         }
         return nil
@@ -38,7 +38,7 @@ extension KeyboardShortcuts.Shortcut {
     /// Human-readable macOS shortcut label (for example `"⌘Z"`, `"⇧⌘Z"`, `"Space"`, `"←"`).
     @MainActor
     public var displayString: String {
-        description
+        KairoShortcutRenderCache.entry(for: self).description
     }
 
     /// Individual modifier and keycap tokens (for example `["⇧", "⌘", "Z"]`).
@@ -53,7 +53,7 @@ extension KeyboardShortcuts.Shortcut {
 
         if let key, let specialLabel = key.specialKeyToken {
             tokens.append(specialLabel)
-        } else if let char = nsMenuItemKeyEquivalent {
+        } else if let char = KairoShortcutRenderCache.entry(for: self).menuKeyEquivalent {
             tokens.append(char.uppercased())
         }
         return tokens

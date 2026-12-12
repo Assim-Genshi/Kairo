@@ -27,6 +27,7 @@ let package = Package(
     dependencies: [
         .package(path: "../KairoKit"),
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "2.0.0"),
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1"),
     ],
     targets: [
         .target(
@@ -52,6 +53,7 @@ let package = Package(
                 "KairoDesignSystem",
                 .product(name: "KairoKit", package: "KairoKit"),
                 .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts"),
+                .product(name: "Sparkle", package: "Sparkle"),
             ],
             path: "Sources/KairoFeatures"
         ),
@@ -62,6 +64,7 @@ let package = Package(
                 "KairoDesignSystem",
                 .product(name: "KairoKit", package: "KairoKit"),
                 .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts"),
+                .product(name: "Sparkle", package: "Sparkle"),
             ],
             path: "Sources/KairoApp"
         ),

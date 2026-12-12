@@ -13,8 +13,6 @@ public struct EditorWorkspaceView: View {
     private let onSelectProject: (String) -> Void
     private let onOpenLibrary: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     public init(
         model: EditorModel,
         isFullScreen: Bool = false,
@@ -65,48 +63,13 @@ public struct EditorWorkspaceView: View {
             EditorCropSheetView(model: model)
         }
         .background {
-            keyboardShortcutBridges
+            EditorShortcutBridgesView(model: model)
         }
         .overlay {
-            if model.isCommandBarPresented {
-                EditorCommandBarOverlayView(model: model)
-                    .transition(commandBarTransition)
-            }
+            EditorCommandBarHostView(model: model)
         }
-        .animation(reduceMotion ? nil : AnimationTokens.fastAnimation, value: model.isCommandBarPresented)
         .overlay {
             KairoTooltipHostView()
         }
-    }
-
-    private var commandBarTransition: AnyTransition {
-        guard !reduceMotion else { return .opacity }
-        return .opacity.combined(with: .scale(scale: AnimationTokens.tooltipPresentationScale))
-    }
-
-    /// Hidden command-key shortcuts scoped to the active Editor window,
-    /// sourced from `KairoCommandCatalog` and `KairoShortcuts`.
-    private var keyboardShortcutBridges: some View {
-        let shortcutCommands = KairoCommandCatalog
-            .commands(inScope: .editor)
-            .filter { command in
-                guard command.shortcutName != nil else { return false }
-                if model.isCommandBarPresented {
-                    return command.id == .editorCommandBar
-                }
-                return true
-            }
-
-        return Group {
-            ForEach(shortcutCommands) { command in
-                Button("") {
-                    KairoCommandDispatcher.shared.dispatch(command.id, editorModel: model)
-                }
-                .kairoKeyboardShortcut(for: command.shortcutName)
-            }
-        }
-        .frame(width: 0, height: 0)
-        .opacity(0)
-        .allowsHitTesting(false)
     }
 }

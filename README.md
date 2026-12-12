@@ -4,6 +4,35 @@ Kairo is a native macOS screen recorder and product-video editor built with Swif
 
 This project would not be possible without [Glide](https://github.com/michaelshimeles/glide). Kairo's capture stack, spring motion engine, Metal compositor, timeline model, and export pipeline come directly from Glide and [rec-rs](https://github.com/michaelshimeles/rec-rs), rebuilt around a native SwiftUI frontend.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="swift/KairoApp/Sources/KairoDesignSystem/Resources/Assets/showcase/tour-editor-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="swift/KairoApp/Sources/KairoDesignSystem/Resources/Assets/showcase/tour-editor-light.png" />
+    <img alt="Kairo Studio Editor" src="swift/KairoApp/Sources/KairoDesignSystem/Resources/Assets/showcase/tour-editor-dark.png" width="840" />
+  </picture>
+</p>
+
+## Install
+
+1. Download the latest release from [GitHub Releases](https://github.com/Assim-Genshi/Kairo/releases).
+2. Unpack the archive (if zipped) and drag **Kairo.app** into your **Applications** folder.
+
+> **macOS Gatekeeper notice**
+>
+> Kairo is not signed or notarized with a paid Apple Developer account yet, so macOS Gatekeeper will block it on first launch (*"Apple could not verify Kairo"* or *"Kairo is damaged and can't be opened"*).
+>
+> **Option A — Terminal (fastest):**
+> ```sh
+> xattr -cr /Applications/Kairo.app
+> ```
+> Then open Kairo normally.
+>
+> **Option B — System Settings:**
+> 1. Try opening **Kairo.app** once and dismiss the Gatekeeper dialog.
+> 2. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway**.
+>
+> On your first capture, macOS will also prompt for **Screen Recording** (and **Microphone**, if enabled) under **System Settings → Privacy & Security**.
+
 ## Beta status
 
 Kairo is currently in beta. Parts of the app are still changing, rough edges remain, and things may break. Bug reports, crash logs, and usability feedback are genuinely appreciated. If something breaks or behaves unexpectedly, please open an issue on [GitHub Issues](https://github.com/Assim-Genshi/Kairo/issues) with your macOS version and steps to reproduce.

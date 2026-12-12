@@ -6,6 +6,8 @@ import SwiftUI
 public struct KairoCommandBarView: View {
     @Binding private var query: String
     private let items: [KairoCommandBarItem]
+    private let isLoading: Bool
+    private let placeholderRowCount: Int
     private let sectionTitle: String?
     private let placeholder: String
     private let onSelect: (KairoCommandBarItem) -> Void
@@ -45,8 +47,18 @@ public struct KairoCommandBarView: View {
     }
 
     private var resolvedListHeight: CGFloat {
-        let rowsHeight = CGFloat(items.count) * LayoutTokens.Controls.regularHeight
-        let gapsHeight = CGFloat(max(0, items.count - 1)) * SpacingTokens.xxs
+        listHeight(forRowCount: items.count)
+    }
+
+    /// Height reserved for the list while content is still loading, so the surface never jumps.
+    private var placeholderListHeight: CGFloat {
+        listHeight(forRowCount: placeholderRowCount)
+    }
+
+    private func listHeight(forRowCount rowCount: Int) -> CGFloat {
+        guard rowCount > 0 else { return 0 }
+        let rowsHeight = CGFloat(rowCount) * LayoutTokens.Controls.regularHeight
+        let gapsHeight = CGFloat(max(0, rowCount - 1)) * SpacingTokens.xxs
         let contentHeight = rowsHeight + gapsHeight + sectionHeaderHeight + (listInset * 2)
         return min(maxListHeight, contentHeight)
     }
@@ -54,6 +66,8 @@ public struct KairoCommandBarView: View {
     public init(
         query: Binding<String>,
         items: [KairoCommandBarItem],
+        isLoading: Bool = false,
+        placeholderRowCount: Int = 0,
         sectionTitle: String? = nil,
         placeholder: String = "Search commands…",
         onSelect: @escaping (KairoCommandBarItem) -> Void,
@@ -61,6 +75,8 @@ public struct KairoCommandBarView: View {
     ) {
         self._query = query
         self.items = items
+        self.isLoading = isLoading
+        self.placeholderRowCount = placeholderRowCount
         self.sectionTitle = sectionTitle
         self.placeholder = placeholder
         self.onSelect = onSelect
@@ -92,7 +108,11 @@ public struct KairoCommandBarView: View {
                 .fill(ColorTokens.borderPrimary)
                 .frame(height: BorderTokens.hairlineBorder)
 
-            if items.isEmpty {
+            if isLoading {
+                Color.clear
+                    .frame(height: placeholderListHeight)
+                    .accessibilityHidden(true)
+            } else if items.isEmpty {
                 emptyState
             } else {
                 commandList
@@ -135,7 +155,7 @@ public struct KairoCommandBarView: View {
     private var commandList: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: SpacingTokens.xxs) {
+                LazyVStack(alignment: .leading, spacing: SpacingTokens.xxs) {
                     if let sectionTitle, !sectionTitle.isEmpty {
                         Text(sectionTitle)
                             .font(TypographyTokens.monoSmall)

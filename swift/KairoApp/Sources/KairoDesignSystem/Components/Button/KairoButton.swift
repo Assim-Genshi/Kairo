@@ -4,6 +4,7 @@ import SwiftUI
 public struct KairoButton: View {
     private let title: String?
     private let icon: KairoIcon?
+    private let iconPlacement: KairoButtonIconPlacement
     private let accessibilityTitle: String
     private let variant: KairoButtonVariant
     private let size: KairoButtonSize
@@ -13,10 +14,11 @@ public struct KairoButton: View {
     private let tooltipEdge: KairoTooltipEdge
     private let action: () -> Void
 
-    /// Creates a labeled button with an optional leading Kubai icon.
+    /// Creates a labeled button with an optional Kubai icon (`leading` by default or `trailing`).
     public init(
         _ title: String,
         icon: KairoIcon? = nil,
+        iconPlacement: KairoButtonIconPlacement = .leading,
         variant: KairoButtonVariant = .primary,
         size: KairoButtonSize = .regular,
         minWidth: CGFloat? = nil,
@@ -24,6 +26,7 @@ public struct KairoButton: View {
     ) {
         self.title = title
         self.icon = icon
+        self.iconPlacement = iconPlacement
         self.accessibilityTitle = title
         self.variant = variant
         self.size = size
@@ -45,6 +48,7 @@ public struct KairoButton: View {
     ) {
         self.title = nil
         self.icon = icon
+        self.iconPlacement = .leading
         self.accessibilityTitle = accessibilityLabel
         self.variant = variant
         self.size = size
@@ -60,6 +64,7 @@ public struct KairoButton: View {
         command: any KairoCommandDescriptor,
         isActive: Bool = false,
         titleOverride: String? = nil,
+        iconPlacement: KairoButtonIconPlacement = .leading,
         variant: KairoButtonVariant = .primary,
         size: KairoButtonSize = .regular,
         minWidth: CGFloat? = nil,
@@ -69,6 +74,7 @@ public struct KairoButton: View {
         let resolvedTitle = titleOverride ?? command.resolvedTitle(isActive: isActive)
         self.title = resolvedTitle
         self.icon = command.resolvedIcon(isActive: isActive)
+        self.iconPlacement = iconPlacement
         self.accessibilityTitle = command.resolvedTitle(isActive: isActive)
         self.variant = variant
         self.size = size
@@ -91,6 +97,7 @@ public struct KairoButton: View {
     ) {
         self.title = nil
         self.icon = command.resolvedIcon(isActive: isActive)
+        self.iconPlacement = .leading
         self.accessibilityTitle = command.resolvedTitle(isActive: isActive)
         self.variant = variant
         self.size = size
@@ -108,12 +115,15 @@ public struct KairoButton: View {
     public var body: some View {
         let button = Button(action: action) {
             HStack(spacing: SpacingTokens.Control.iconGap) {
-                if let icon {
+                if let icon, iconPlacement == .leading {
                     KairoIconView(icon, size: size.iconSize)
                 }
                 if let title {
                     Text(title)
                         .lineLimit(1)
+                }
+                if let icon, iconPlacement == .trailing {
+                    KairoIconView(icon, size: size.iconSize)
                 }
             }
         }
@@ -139,6 +149,7 @@ public struct KairoButton: View {
 #Preview("KairoButton") {
     HStack(spacing: SpacingTokens.Stack.regular) {
         KairoButton("Record", icon: .record, variant: .primary) {}
+        KairoButton("Continue", icon: .chevronRight, iconPlacement: .trailing, variant: .primary) {}
         KairoButton("Settings", icon: .settings, variant: .secondary) {}
         KairoButton(icon: .record, accessibilityLabel: "Start Recording", variant: .primary) {}
         KairoButton(icon: .x, accessibilityLabel: "Close", variant: .secondary) {}

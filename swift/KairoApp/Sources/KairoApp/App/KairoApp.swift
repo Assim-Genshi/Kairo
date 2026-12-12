@@ -23,6 +23,7 @@ struct KairoApp: App {
         let openRecording = KairoCommandCatalog.command(for: .windowOpenRecording)
         let openSettings = KairoCommandCatalog.command(for: .windowOpenSettings)
         let openAbout = KairoCommandCatalog.command(for: .windowOpenAbout)
+        let checkForUpdates = KairoCommandCatalog.command(for: .appCheckForUpdates)
 
         Settings {
             EmptyView()
@@ -32,6 +33,13 @@ struct KairoApp: App {
                 Button(openAbout.resolvedMenuTitle()) {
                     KairoCommandDispatcher.shared.dispatch(.windowOpenAbout)
                 }
+                Button("Welcome Tour…") {
+                    appDelegate.showTour()
+                }
+                CheckForUpdatesMenuButton(
+                    command: checkForUpdates,
+                    updateModel: appDelegate.updateModel
+                )
             }
             CommandGroup(replacing: .newItem) {
                 Button(openLibrary.resolvedMenuTitle()) {

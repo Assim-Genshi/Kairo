@@ -83,6 +83,17 @@ public enum KairoShortcuts {
         KeyboardShortcuts.reset(allNames)
     }
 
+    /// Resolves the keyboard-layout lookups behind every registered shortcut once, so the first
+    /// Command Bar, tooltip, or menu render never pays for them on the main thread.
+    @MainActor
+    public static func prewarmRenderCache() {
+        for name in allNames {
+            guard let shortcut = name.shortcut else { continue }
+            _ = shortcut.displayString
+            _ = shortcut.swiftUIKeyEquivalent
+        }
+    }
+
     fileprivate static func layoutShortcut(
         _ character: Character,
         fallbackKey: KeyboardShortcuts.Key,

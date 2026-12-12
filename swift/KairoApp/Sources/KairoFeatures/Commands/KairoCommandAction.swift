@@ -4,6 +4,7 @@ import Foundation
 public enum KairoCommandAction: Hashable, Sendable {
     public enum AppAction: Hashable, Sendable {
         case toggleToolbar
+        case checkForUpdates
         case quit
     }
 

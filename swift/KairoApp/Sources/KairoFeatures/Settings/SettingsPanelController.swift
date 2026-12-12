@@ -16,8 +16,17 @@ public final class SettingsPanelController {
         height: LayoutTokens.SettingsPanel.windowHeight
     )
 
-    public init(themeModel: ThemeSettingsModel) {
-        let rootView = SettingsView(themeModel: themeModel, navigationModel: navigationModel)
+    public init(
+        themeModel: ThemeSettingsModel,
+        updateModel: UpdateSettingsModel,
+        onShowTour: (() -> Void)? = nil
+    ) {
+        let rootView = SettingsView(
+            themeModel: themeModel,
+            updateModel: updateModel,
+            navigationModel: navigationModel,
+            onShowTour: onShowTour
+        )
         let hostingView = NSHostingView(rootView: rootView)
         hostingView.sizingOptions = []
         let panel = SettingsPanel(contentRect: NSRect(origin: .zero, size: Self.fixedContentSize))

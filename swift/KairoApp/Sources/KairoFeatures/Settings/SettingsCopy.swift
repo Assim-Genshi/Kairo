@@ -33,8 +33,15 @@ public enum SettingsCopy {
     public static let iconVariantDescription = "Choose the line and fill style for UI icons."
     public static let appIconDescription = "Select the Kairo icon style shown in your Dock."
 
-    public static let generalEmptyTitle = "General"
-    public static let generalEmptyMessage = "General settings will appear here."
+    public static let generalUpdatesSectionTitle = "Updates"
+    public static let updatesAutoCheckLabel = "Automatically check for updates"
+    public static let updatesAutoCheckDescription = "Periodically check GitHub Releases for new versions of Kairo."
+    public static let updatesAutoDownloadLabel = "Automatically download updates"
+    public static let updatesAutoDownloadDescription = "Download new updates in the background when available."
+    public static let updatesCheckNowLabel = "Software Update"
+    public static let updatesCheckNowButton = "Check for Updates"
+    public static let updatesNeverCheckedStatus = "Never checked for updates."
+    public static let updatesUnconfiguredStatus = "Updates are disabled in this build (missing SUPublicEDKey)."
 
     public static let aboutAppName = "Kairo"
     public static let aboutBetaBadge = "Beta"
@@ -48,5 +55,9 @@ public enum SettingsCopy {
     public static let aboutLicenseText = "Dual-licensed under MIT OR Apache-2.0."
     public static let aboutGitHubLinkTitle = "GitHub"
     public static let aboutIssueLinkTitle = "Report an Issue"
+    public static let aboutSupportSectionTitle = "Support Kairo"
+    public static let aboutSupportDescription = "Kairo is free and open source. If you enjoy using it, consider supporting ongoing development."
+    public static let aboutSupportButtonTitle = "Support Kairo"
+    public static let aboutShowTourButtonTitle = "Show Tour"
     public static let aboutCreditsSectionTitle = "Credits"
 }
