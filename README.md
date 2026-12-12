@@ -1,4 +1,20 @@
-# Kairo
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="swift/KairoApp/Sources/KairoDesignSystem/Resources/Assets/icons/dark.iconset/icon_128x128@2x.png" />
+    <source media="(prefers-color-scheme: light)" srcset="swift/KairoApp/Sources/KairoDesignSystem/Resources/Assets/icons/light.iconset/icon_128x128@2x.png" />
+    <img alt="Kairo app icon" src="swift/KairoApp/Sources/KairoDesignSystem/Resources/Assets/icons/light.iconset/icon_128x128@2x.png" width="112" height="112" />
+  </picture>
+
+  <h1>Kairo</h1>
+
+  <p>
+    <img alt="macOS 14+ (Intel & Apple Silicon)" src="https://img.shields.io/badge/macOS-14%2B%20(Intel%20%26%20Apple%20Silicon)-141417?style=flat-square&logo=apple&logoColor=white" />
+    <img alt="SwiftUI" src="https://img.shields.io/badge/SwiftUI-5.10%2B-FB530B?style=flat-square&logo=swift&logoColor=white" />
+    <img alt="Rust" src="https://img.shields.io/badge/Rust-Capture%20%26%20Core-1B1B1D?style=flat-square&logo=rust&logoColor=white" />
+    <img alt="Metal" src="https://img.shields.io/badge/Metal-60fps-575762?style=flat-square" />
+    <img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-575762?style=flat-square" />
+  </p>
+</div>
 
 Kairo is a native macOS screen recorder and product-video editor built with SwiftUI on top of a Rust capture and rendering engine. It pairs a focused, tactile macOS interface with a GPU-accelerated compositor, multi-track timeline, and hardware video encoding.
 
