@@ -6,9 +6,9 @@ This project would not be possible without [Glide](https://github.com/michaelshi
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="swift/KairoApp/Sources/KairoDesignSystem/Resources/Assets/showcase/tour-editor-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="swift/KairoApp/Sources/KairoDesignSystem/Resources/Assets/showcase/tour-editor-light.png" />
-    <img alt="Kairo Studio Editor" src="swift/KairoApp/Sources/KairoDesignSystem/Resources/Assets/showcase/tour-editor-dark.png" width="840" />
+    <source media="(prefers-color-scheme: dark)" srcset="tools/github-showcase-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="tools/github-showcase-light.webp" />
+    <img alt="Kairo Studio Editor" src="tools/github-showcase-dark.webp" width="840" />
   </picture>
 </p>
 
