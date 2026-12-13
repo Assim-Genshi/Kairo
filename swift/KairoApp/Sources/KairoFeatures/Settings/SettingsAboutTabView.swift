@@ -14,10 +14,10 @@ public struct SettingsAboutTabView: View {
         let url: URL?
     }
 
+    public static let websiteURL = URL(string: "https://kairo-records.vercel.app/")
     public static let repositoryURL = URL(string: "https://github.com/Assim-Genshi/Kairo")
     public static let issuesURL = URL(string: "https://github.com/Assim-Genshi/Kairo/issues")
-    // TODO: Replace with production Kairo website URL once deployed.
-    public static let supportURL = URL(string: "https://kairo.example.com/support")
+    public static let supportURL = URL(string: "https://kairo-records.vercel.app/support")
 
     private static let credits: [CreditItem] = [
         CreditItem(
@@ -126,6 +126,9 @@ public struct SettingsAboutTabView: View {
                     .foregroundStyle(ColorTokens.contentSecondary)
 
                 HStack(spacing: SpacingTokens.md) {
+                    if let websiteURL = Self.websiteURL {
+                        externalLink(SettingsCopy.aboutWebsiteLinkTitle, url: websiteURL)
+                    }
                     if let repoURL = Self.repositoryURL {
                         externalLink(SettingsCopy.aboutGitHubLinkTitle, url: repoURL)
                     }

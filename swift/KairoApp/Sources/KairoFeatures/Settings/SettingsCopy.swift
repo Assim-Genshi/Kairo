@@ -53,6 +53,7 @@ public enum SettingsCopy {
     public static let aboutPlatformValue = "macOS 14.0+"
     public static let aboutLicenseSectionTitle = "License"
     public static let aboutLicenseText = "Dual-licensed under MIT OR Apache-2.0."
+    public static let aboutWebsiteLinkTitle = "Website"
     public static let aboutGitHubLinkTitle = "GitHub"
     public static let aboutIssueLinkTitle = "Report an Issue"
     public static let aboutSupportSectionTitle = "Support Kairo"

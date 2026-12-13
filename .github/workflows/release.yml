@@ -1,0 +1,153 @@
+name: Release Kairo
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading 'v' (e.g. 0.1.0)"
+        required: true
+        default: "0.1.0"
+        type: string
+      publish_release:
+        description: "Publish a GitHub Release for tag v<version>"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release metadata and validate secrets
+        id: meta
+        env:
+          SPARKLE_PUBLIC_ED_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY || vars.SPARKLE_PUBLIC_ED_KEY }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+            PUBLISH="true"
+          else
+            VERSION="${{ inputs.version }}"
+            VERSION="${VERSION#v}"
+            TAG="v${VERSION}"
+            PUBLISH="${{ inputs.publish_release }}"
+          fi
+
+          if [ -z "$SPARKLE_PUBLIC_ED_KEY" ]; then
+            echo "::error::Missing SPARKLE_PUBLIC_ED_KEY (set it in Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+          if [ -z "$SPARKLE_ED_PRIVATE_KEY" ]; then
+            echo "::error::Missing SPARKLE_ED_PRIVATE_KEY (export with 'generate_keys -x' and add it as an Actions secret)."
+            exit 1
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust universal targets
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+
+      - name: Install CMake
+        run: brew install cmake
+
+      - name: Cache Cargo registry & build output
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/cargo-target/kairo
+          key: ${{ runner.os }}-kairo-core-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'core/**/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-kairo-core-
+
+      - name: Cache SwiftPM build artifacts
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/swift-build/kairo
+          key: ${{ runner.os }}-kairo-swift-${{ hashFiles('swift/KairoApp/Package.swift', 'swift/KairoApp/Package.resolved', 'swift/KairoKit/Package.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-kairo-swift-
+
+      - name: Build universal Kairo.app
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          SPARKLE_FEED_URL: https://github.com/${{ github.repository }}/releases/latest/download/appcast.xml
+          SPARKLE_PUBLIC_ED_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY || vars.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          chmod +x build.sh scripts/build-core.sh
+          ./build.sh --universal --rebuild-core
+          codesign --verify --deep --strict dist/kairo.app
+
+      - name: Package styled DMG
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          mkdir -p release
+          open -g -a Finder || true
+          python3 scripts/build-dmg.py \
+            --app dist/kairo.app \
+            --output "release/Kairo-${APP_VERSION}.dmg"
+
+      - name: Generate and sign Sparkle appcast.xml
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          GENERATE_APPCAST="$(find "$HOME/.cache/swift-build/kairo/artifacts" -type f -name generate_appcast -print -quit)"
+          if [ -z "$GENERATE_APPCAST" ] || [ ! -x "$GENERATE_APPCAST" ]; then
+            echo "::error::Could not find Sparkle generate_appcast binary in $HOME/.cache/swift-build/kairo/artifacts"
+            exit 1
+          fi
+
+          # Preserve previous appcast entries if a latest release already exists.
+          curl -fsSL "https://github.com/${{ github.repository }}/releases/latest/download/appcast.xml" \
+            -o release/appcast.xml || rm -f release/appcast.xml
+
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$GENERATE_APPCAST" \
+            --ed-key-file - \
+            --download-url-prefix "https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/" \
+            release
+
+          test -f release/appcast.xml
+          cat release/appcast.xml
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kairo-${{ steps.meta.outputs.version }}
+          path: |
+            release/Kairo-${{ steps.meta.outputs.version }}.dmg
+            release/appcast.xml
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          DMG_PATH="release/Kairo-${APP_VERSION}.dmg"
+          APPCAST_PATH="release/appcast.xml"
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$DMG_PATH" "$APPCAST_PATH" --clobber
+          else
+            gh release create "$RELEASE_TAG" "$DMG_PATH" "$APPCAST_PATH" \
+              --title "Kairo ${APP_VERSION}" \
+              --generate-notes
+          fi
