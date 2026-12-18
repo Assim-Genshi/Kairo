@@ -28,13 +28,16 @@ public struct AreaPickerOverlayView: View {
         GeometryReader { proxy in
             let bounds = proxy.size
             let selection = model.rect(on: displayID)
+            let selectionRadius: CGFloat = selection.map {
+                min(LayoutTokens.Picker.areaSelectionCornerRadius, min($0.width, $0.height) * 0.5)
+            } ?? 0
 
             ZStack(alignment: .topLeading) {
-                DimCutoutShape(cutout: selection, cornerRadius: 0)
+                DimCutoutShape(cutout: selection, cornerRadius: selectionRadius)
                     .fill(ColorTokens.pickerDim, style: FillStyle(eoFill: true))
 
                 if let selection, selection.width > 0, selection.height > 0 {
-                    Rectangle()
+                    RoundedRectangle(cornerRadius: selectionRadius, style: .continuous)
                         .strokeBorder(
                             ColorTokens.pickerSelectionBorder,
                             lineWidth: LayoutTokens.Picker.selectionStrokeWidth
@@ -44,7 +47,7 @@ public struct AreaPickerOverlayView: View {
                         .allowsHitTesting(false)
 
                     ForEach(AreaCorner.allCases, id: \.self) { corner in
-                        AreaCornerHandle(position: corner.point(in: selection))
+                        AreaCornerHandle(corner: corner, position: corner.point(in: selection))
                     }
 
                     AreaSelectionDimensionsBadge(selection: selection, bounds: bounds)

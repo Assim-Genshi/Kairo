@@ -93,6 +93,7 @@ public struct KairoSelectionBoxView: View {
 
                 ForEach(KairoSelectionHandleCorner.allCases, id: \.self) { corner in
                     KairoSelectionHandleView(
+                        corner: corner,
                         position: corner.point(in: activeRect),
                         accentColor: handleAccentColor
                     )

@@ -35,9 +35,10 @@ public struct KairoDimCutoutShape: Shape {
         if hasCutout, cutout.width > 0, cutout.height > 0 {
             let clamped = cutout.intersection(rect)
             if !clamped.isNull, !clamped.isEmpty {
+                let radius = max(0, min(cornerRadius, min(clamped.width, clamped.height) * 0.5))
                 path.addRoundedRect(
                     in: clamped,
-                    cornerSize: CGSize(width: cornerRadius, height: cornerRadius),
+                    cornerSize: CGSize(width: radius, height: radius),
                     style: .continuous
                 )
             }

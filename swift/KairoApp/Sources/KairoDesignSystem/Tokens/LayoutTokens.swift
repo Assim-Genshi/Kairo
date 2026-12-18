@@ -193,8 +193,9 @@ public enum LayoutTokens {
         public static let highlightStrokeWidth: CGFloat = 2.5
         public static let selectionStrokeWidth: CGFloat = 1.5
         public static let windowOutlineRadius: CGFloat = RadiusTokens.md
-        public static let cornerHandleSize: CGFloat = 10
-        public static let cornerHitRadius: CGFloat = 14
+        public static let areaSelectionCornerRadius: CGFloat = RadiusTokens.sm
+        public static let cornerHandleSize: CGFloat = 22
+        public static let cornerHitRadius: CGFloat = 18
         public static let minAreaExtent: CGFloat = 16
         public static let actionBarOffset: CGFloat = SpacingTokens.md
         public static let labelBadgeOffset: CGFloat = SpacingTokens.sm
