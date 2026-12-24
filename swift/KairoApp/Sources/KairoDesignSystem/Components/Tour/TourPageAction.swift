@@ -6,6 +6,7 @@ public struct TourPageAction: Identifiable {
     public let title: String
     public let icon: KairoIcon?
     public let variant: KairoButtonVariant
+    public let isDisabled: Bool
     public let url: URL?
     public let handler: (@MainActor () -> Void)?
 
@@ -14,6 +15,7 @@ public struct TourPageAction: Identifiable {
         title: String,
         icon: KairoIcon? = nil,
         variant: KairoButtonVariant = .secondary,
+        isDisabled: Bool = false,
         url: URL? = nil,
         handler: (@MainActor () -> Void)? = nil
     ) {
@@ -21,6 +23,7 @@ public struct TourPageAction: Identifiable {
         self.title = title
         self.icon = icon
         self.variant = variant
+        self.isDisabled = isDisabled
         self.url = url
         self.handler = handler
     }

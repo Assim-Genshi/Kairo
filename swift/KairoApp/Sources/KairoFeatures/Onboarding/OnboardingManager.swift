@@ -9,15 +9,18 @@ public final class OnboardingManager {
     private let themeModel: ThemeSettingsModel
     private let userDefaults: UserDefaults
     private let tourController: TourWindowController
+    private let permissionsModel: OnboardingPermissionsModel
 
     public init(
         themeModel: ThemeSettingsModel,
         userDefaults: UserDefaults = .standard,
-        tourController: TourWindowController? = nil
+        tourController: TourWindowController? = nil,
+        permissions: any CapturePermissionChecking = CapturePermissionService()
     ) {
         self.themeModel = themeModel
         self.userDefaults = userDefaults
         self.tourController = tourController ?? TourWindowController()
+        self.permissionsModel = OnboardingPermissionsModel(permissions: permissions)
     }
 
     public var hasCompletedTour: Bool {
@@ -36,17 +39,17 @@ public final class OnboardingManager {
 
     /// Presents (or brings to front) Kairo's onboarding show tour.
     public func showTour() {
-        let pages = Self.makePages()
+        permissionsModel.refresh()
         tourController.present(
             width: LayoutTokens.Tour.windowWidth,
             height: LayoutTokens.Tour.windowHeight,
             onClose: { [weak self] in
                 self?.markTourCompleted()
             }
-        ) { [weak self, themeModel] in
+        ) { [weak self, themeModel, permissionsModel] in
             OnboardingTourRootView(
-                pages: pages,
                 themeModel: themeModel,
+                permissionsModel: permissionsModel,
                 onFinish: {
                     self?.markTourCompleted()
                     self?.tourController.close()
@@ -69,7 +72,7 @@ public final class OnboardingManager {
     }
 
     /// Builds Kairo's ordered showcase slides, ending with the Support / Report Issue slide.
-    public static func makePages() -> [TourPage] {
+    public static func makePages(recordActions: [TourPageAction] = []) -> [TourPage] {
         var supportActions: [TourPageAction] = []
         if let supportURL = SettingsAboutTabView.supportURL {
             supportActions.append(
@@ -108,7 +111,8 @@ public final class OnboardingManager {
                 imageName: "tour-record",
                 fallbackIcon: .record,
                 title: OnboardingCopy.recordTitle,
-                description: OnboardingCopy.recordDescription
+                description: OnboardingCopy.recordDescription,
+                actions: recordActions
             ),
             TourPage(
                 id: "editor",

@@ -293,6 +293,22 @@ final class KairoDesignSystemTests: XCTestCase {
                 description: "Record and edit smooth product demos natively on macOS."
             ),
             TourPage(
+                id: "record",
+                imageName: "tour-record",
+                fallbackIcon: .record,
+                title: "Capture Any Screen, Window, or Area",
+                description: "Grant screen recording permission to start capturing.",
+                actions: [
+                    TourPageAction(
+                        id: "screen-recording-permission",
+                        title: "Screen Recording Allowed",
+                        icon: .check,
+                        variant: .secondary,
+                        isDisabled: true
+                    ),
+                ]
+            ),
+            TourPage(
                 id: "support",
                 imageName: "tour-support",
                 fallbackIcon: .heart,

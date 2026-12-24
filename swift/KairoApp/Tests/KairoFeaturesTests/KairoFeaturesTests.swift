@@ -366,7 +366,90 @@ final class KairoFeaturesTests: XCTestCase {
         } else {
             XCTFail("Expected SettingsAboutTabView.issuesURL to be non-nil")
         }
+
+        let recordAction = TourPageAction(
+            id: "screen-recording-permission",
+            title: OnboardingCopy.allowScreenRecordingButtonTitle,
+            icon: .monitor,
+            variant: .secondary
+        )
+        let pagesWithPermission = OnboardingManager.makePages(recordActions: [recordAction])
+        let recordPage = pagesWithPermission.first { $0.id == "record" }
+        XCTAssertEqual(recordPage?.actions.map(\.id), ["screen-recording-permission"])
+        XCTAssertEqual(pagesWithPermission.last?.id, "support")
     }
+
+    func testOnboardingPermissionsModelFlow() async {
+        let permissions = MockOnboardingPermissions(isGranted: false, requestResult: false)
+        let model = OnboardingPermissionsModel(permissions: permissions)
+
+        let initialAction = model.screenRecordingAction()
+        XCTAssertEqual(initialAction.title, OnboardingCopy.allowScreenRecordingButtonTitle)
+        XCTAssertEqual(initialAction.icon, .monitor)
+        XCTAssertEqual(initialAction.variant, .secondary)
+        XCTAssertFalse(initialAction.isDisabled)
+
+        await model.performScreenRecordingAction()
+        XCTAssertEqual(permissions.requestCount, 1)
+        XCTAssertEqual(permissions.openSettingsCount, 0)
+        XCTAssertTrue(model.hasRequestedScreenRecording)
+        XCTAssertFalse(model.isScreenRecordingGranted)
+
+        let settingsAction = model.screenRecordingAction()
+        XCTAssertEqual(settingsAction.title, OnboardingCopy.openScreenRecordingSettingsButtonTitle)
+        XCTAssertEqual(settingsAction.icon, .externalLink)
+        XCTAssertEqual(settingsAction.variant, .secondary)
+        XCTAssertFalse(settingsAction.isDisabled)
+
+        await model.performScreenRecordingAction()
+        XCTAssertEqual(permissions.requestCount, 1)
+        XCTAssertEqual(permissions.openSettingsCount, 1)
+
+        permissions.isGranted = true
+        model.refresh()
+        XCTAssertTrue(model.isScreenRecordingGranted)
+        XCTAssertFalse(model.hasRequestedScreenRecording)
+
+        let grantedAction = model.screenRecordingAction()
+        XCTAssertEqual(grantedAction.title, OnboardingCopy.screenRecordingGrantedButtonTitle)
+        XCTAssertEqual(grantedAction.icon, .check)
+        XCTAssertEqual(grantedAction.variant, .secondary)
+        XCTAssertTrue(grantedAction.isDisabled)
+    }
+}
+
+private final class MockOnboardingPermissions: CapturePermissionChecking, @unchecked Sendable {
+    var isGranted: Bool
+    var requestResult: Bool
+    private(set) var requestCount = 0
+    private(set) var openSettingsCount = 0
+
+    init(isGranted: Bool, requestResult: Bool) {
+        self.isGranted = isGranted
+        self.requestResult = requestResult
+    }
+
+    func preflight(needsMicrophone: Bool) -> CapturePermissionPreflight {
+        isGranted ? .ready : .missingScreenRecording
+    }
+
+    func requestScreenRecording() async -> Bool {
+        requestCount += 1
+        if requestResult {
+            isGranted = true
+        }
+        return requestResult
+    }
+
+    func requestMicrophone() async -> Bool { false }
+
+    @MainActor
+    func openScreenRecordingSettings() {
+        openSettingsCount += 1
+    }
+
+    @MainActor
+    func openMicrophoneSettings() {}
 }
 
 @MainActor

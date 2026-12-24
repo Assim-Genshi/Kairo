@@ -13,6 +13,9 @@ public enum OnboardingCopy {
     public static let recordTitle = "Capture Any Screen, Window, or Area"
     public static let recordDescription =
         "Use the floating recording toolbar to record a display, pick a window, or frame a custom area with microphone and system audio."
+    public static let allowScreenRecordingButtonTitle = "Allow Screen Recording"
+    public static let openScreenRecordingSettingsButtonTitle = "Open Settings"
+    public static let screenRecordingGrantedButtonTitle = "Screen Recording Allowed"
 
     public static let editorTitle = "Refine Motion in Studio Editor"
     public static let editorDescription =

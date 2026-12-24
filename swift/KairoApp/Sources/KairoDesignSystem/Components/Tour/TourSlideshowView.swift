@@ -157,6 +157,8 @@ public struct TourSlideshowView: View {
                             ) {
                                 perform(action)
                             }
+                            .disabled(action.isDisabled)
+                            .opacity(action.isDisabled ? OpacityTokens.disabled : 1.0)
                         }
                     }
                     .padding(.top, SpacingTokens.xs)

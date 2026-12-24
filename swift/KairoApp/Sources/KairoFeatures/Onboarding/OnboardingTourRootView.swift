@@ -1,17 +1,20 @@
+import AppKit
 import SwiftUI
 import KairoDesignSystem
 
 /// Binds `TourSlideshowView` to live `ThemeSettingsModel` preferences (translucent surfaces,
-/// Kubai icon variant, and resolved app icon style).
+/// Kubai icon variant, and resolved app icon style) and Screen Recording permission state.
 struct OnboardingTourRootView: View {
-    let pages: [TourPage]
     let themeModel: ThemeSettingsModel
+    let permissionsModel: OnboardingPermissionsModel
     let onFinish: () -> Void
     let onClose: () -> Void
 
     var body: some View {
         TourSlideshowView(
-            pages: pages,
+            pages: OnboardingManager.makePages(
+                recordActions: [permissionsModel.screenRecordingAction()]
+            ),
             appIconVariant: themeModel.resolvedAppIconVariant,
             backButtonTitle: OnboardingCopy.backButtonTitle,
             continueButtonTitle: OnboardingCopy.continueButtonTitle,
@@ -21,5 +24,8 @@ struct OnboardingTourRootView: View {
         )
         .kairoTranslucent(themeModel.isTranslucent)
         .kairoIconVariant(themeModel.iconVariant)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            permissionsModel.refresh()
+        }
     }
 }
